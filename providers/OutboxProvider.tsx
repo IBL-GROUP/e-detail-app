@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import NetInfo from '@react-native-community/netinfo';
+import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/providers/AuthProvider';
@@ -32,6 +33,9 @@ import {
   subscribeDoctorProfileOutbox,
   subscribeDoctorProfilesSynced,
 } from '@/lib/offline/doctorProfileOutbox';
+/** SYNC-FR-013: minutes between automatic retries of queued uploads; the last repeats. */
+const RETRY_MINUTES = [1, 2, 5, 10, 15];
+
 /** Prefix of every patient-list query key (one per rep). */
 const PATIENTS_QUERY_KEY = ['patients'] as const;
 /**
@@ -206,6 +210,43 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
     void flushPatients().then(refreshCount);
     void flushProfiles().then(refreshCount);
   }, [hasServerToken, refreshCount, flushPatients, flushProfiles]);
+
+  // SYNC-FR-013: anything still queued is retried by itself — when the app
+  // comes back to the foreground, and on a timer while the app is open (1, 2,
+  // 5, 10, then every 15 minutes, back to 1 once the queues are empty). This
+  // covers an upload that failed while the phone stayed online (a server error
+  // or a timeout), which no reconnect would ever trigger.
+  const pendingTotal = pendingCount + pendingPatientCount + pendingProfileCount;
+  const flushAll = useCallback(() => {
+    void flushOutbox().then(refreshCount);
+    void flushPatients().then(refreshCount);
+    void flushProfiles().then(refreshCount);
+  }, [refreshCount, flushPatients, flushProfiles]);
+
+  useEffect(() => {
+    if (!hasServerToken) return;
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && pendingTotal > 0) flushAll();
+    });
+    return () => subscription.remove();
+  }, [hasServerToken, pendingTotal, flushAll]);
+
+  const hasPending = pendingTotal > 0;
+  useEffect(() => {
+    if (!hasServerToken || !hasPending) return;
+    let step = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const minutes = RETRY_MINUTES[Math.min(step, RETRY_MINUTES.length - 1)];
+      timer = setTimeout(() => {
+        step += 1;
+        flushAll();
+        schedule();
+      }, minutes * 60_000);
+    };
+    schedule();
+    return () => clearTimeout(timer);
+  }, [hasServerToken, hasPending, flushAll]);
 
   const flushNow = useCallback(async () => {
     await flushOutbox();

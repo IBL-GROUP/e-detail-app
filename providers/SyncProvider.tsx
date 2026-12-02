@@ -12,9 +12,14 @@ import { Alert, AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 
 import { useAuth } from '@/providers/AuthProvider';
-import { loadImageManifest, type DownloadProgress } from '@/lib/offline/imageCache';
+import {
+  downloadMissingContent,
+  loadContentCacheState,
+  type ContentCacheState,
+} from '@/lib/offline/imageCache';
+import { watchFreezes, type SyncProgress } from '@/lib/offline/syncProgress';
 import { getSyncMeta, todayWorkday } from '@/lib/offline/syncMeta';
-import { runSync } from '@/lib/offline/runSync';
+import { contentLogFields, runSync } from '@/lib/offline/runSync';
 import { measurePhoneSpeed } from '@/api/sync';
 import { seedPlannedFromBulk } from '@/lib/offline/plannedBulk';
 import { flushUsage, recordUsageEvent } from '@/lib/usage/usageLog';
@@ -53,7 +58,8 @@ const MANUAL_SOURCES = new Set<SyncSource>([
 
 interface SyncContextValue {
   status: SyncStatus;
-  progress: DownloadProgress | null;
+  /** Where a running sync is (SYNC-FR-015); null when none runs. */
+  progress: SyncProgress | null;
   lastSyncedFor: string | null;
   lastSyncedAt: string | null;
   isOnline: boolean;
@@ -64,7 +70,15 @@ interface SyncContextValue {
   hasNoData: boolean;
   /** Runs a sync. `source` says what asked for it — see SyncSource. */
   syncNow: (source: SyncSource) => Promise<void>;
+  /** How many of the day's content files are on the phone (SYNC-FR-010). */
+  content: ContentCacheState;
+  /** True while missing content files are being fetched outside a sync. */
+  isFetchingContent: boolean;
+  /** Fetches the missing content files now, without a full sync. */
+  downloadContent: () => Promise<void>;
 }
+
+const NO_CONTENT: ContentCacheState = { total: 0, missing: 0, lowStorage: false };
 
 const SyncContext = createContext<SyncContextValue | undefined>(undefined);
 
@@ -78,11 +92,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // at which point the effects below fire the sync it missed.
   const isAuthenticated = isSignedIn && !isOfflineSession;
   const [status, setStatus] = useState<SyncStatus>('idle');
-  const [progress, setProgress] = useState<DownloadProgress | null>(null);
+  const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [lastSyncedFor, setLastSyncedFor] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [content, setContent] = useState<ContentCacheState>(NO_CONTENT);
+  const [isFetchingContent, setIsFetchingContent] = useState(false);
   const runningRef = useRef(false);
   // Guards the auto catch-up so a failing sync doesn't retry in a tight loop.
   // Re-armed only when connectivity returns (offline -> online).
@@ -96,9 +112,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      await loadImageManifest();
+      const cached = await loadContentCacheState();
       const meta = await getSyncMeta();
       if (!mounted) return;
+      setContent(cached);
       setLastSyncedFor(meta.lastSyncedFor);
       setLastSyncedAt(meta.lastSyncedAt);
       setIsHydrated(true);
@@ -128,7 +145,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   // Coming back to the app is when a new day shows up: re-render so the stale
   // check below sees today's date, and allow one more catch-up attempt.
-  const [, setForegroundTick] = useState(0);
+  const [foregroundTick, setForegroundTick] = useState(0);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return;
@@ -206,14 +223,21 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }));
     };
 
+    // SYNC-NFR-003: how long the screen was held up, and in which stage.
+    const freezes = watchFreezes();
     try {
-      // At most a few progress updates a second (and always the last one): each
-      // one re-renders everything reading this context, and a per-image update
-      // on a big deck was enough on its own to make the app feel stuck.
+      // At most a few progress updates a second (and always a new stage or the
+      // last one): each one re-renders everything reading this context, and a
+      // per-image update on a big deck was enough on its own to make the app
+      // feel stuck.
       let lastProgressAt = 0;
-      const onProgress = (next: DownloadProgress) => {
+      let lastPhase: SyncProgress['phase'] | null = null;
+      const onProgress = (next: SyncProgress) => {
+        freezes.setPhase(next.phase);
         const now = Date.now();
-        if (next.done < next.total && now - lastProgressAt < PROGRESS_INTERVAL_MS) return;
+        const newPhase = next.phase !== lastPhase;
+        if (!newPhase && next.done < next.total && now - lastProgressAt < PROGRESS_INTERVAL_MS) return;
+        lastPhase = next.phase;
         lastProgressAt = now;
         setProgress(next);
       };
@@ -221,21 +245,23 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         attempts += 1;
         return runSync({ mieId, teamId, onProgress, onDownload: (d) => { download = d; } });
       };
+      let synced: ContentCacheState;
       try {
-        await attempt();
+        synced = await attempt();
       } catch (first) {
         // No answer or timed out: try once more after a short wait, if the
         // phone still has internet. Logged as ONE sync, with `attempts`.
         if (!isRetryableSyncError(first)) throw first;
         await new Promise((resolve) => setTimeout(resolve, SYNC_RETRY_DELAY_MS));
         if (!(await hasWorkingInternet())) throw first;
-        await attempt();
+        synced = await attempt();
       }
       const meta = await getSyncMeta();
       setLastSyncedFor(meta.lastSyncedFor);
       setLastSyncedAt(meta.lastSyncedAt);
+      setContent(synced);
       setStatus('success');
-      logSync('success');
+      logSync('success', undefined, { ...contentLogFields(synced), ...freezes.stop() });
       // A good moment to upload the usage queue: the network just worked.
       void flushUsage();
       // And to fetch this month's Analytics, so that screen works offline too.
@@ -251,8 +277,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       // when the server was too slow to send anything, so time a download that
       // never waits on the server's database, and log it with the failure.
       const endedAt = Date.now();
-      void measurePhoneSpeed().then((probe) => logSync('error', error, probe, endedAt));
+      const froze = freezes.stop();
+      void measurePhoneSpeed().then((probe) => logSync('error', error, { ...probe, ...froze }, endedAt));
     } finally {
+      // Safe twice: a stopped meter just stops again.
+      freezes.stop();
       setProgress(null);
       runningRef.current = false;
     }
@@ -309,6 +338,32 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [isHydrated, isAuthenticated, isOnline, isStale, status, syncNow]);
 
+  // SYNC-FR-010: content files the last sync could not save are fetched again,
+  // without a full sync. Never while a sync runs (it downloads them itself).
+  const contentFetchRef = useRef(false);
+  const downloadContent = useCallback(async () => {
+    if (runningRef.current || contentFetchRef.current) return;
+    contentFetchRef.current = true;
+    setIsFetchingContent(true);
+    try {
+      setContent(await downloadMissingContent());
+    } catch (error) {
+      console.warn('[sync] content top-up failed', error);
+    } finally {
+      contentFetchRef.current = false;
+      setIsFetchingContent(false);
+    }
+  }, []);
+
+  // Automatically: when the internet comes back and when the app returns to
+  // the foreground (storage may have been freed in the meantime).
+  useEffect(() => {
+    if (!isHydrated || !isOnline || content.missing === 0 || status === 'syncing') return;
+    void downloadContent();
+    // content.missing is left out on purpose: a failed top-up must not loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated, isOnline, foregroundTick, status, downloadContent]);
+
   const value = useMemo<SyncContextValue>(
     () => ({
       status,
@@ -320,6 +375,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       isStale,
       hasNoData,
       syncNow,
+      content,
+      isFetchingContent,
+      downloadContent,
     }),
     [
       status,
@@ -331,6 +389,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       isStale,
       hasNoData,
       syncNow,
+      content,
+      isFetchingContent,
+      downloadContent,
     ],
   );
 

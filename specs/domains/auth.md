@@ -49,6 +49,7 @@ and server-side authentication, which is owned by the backend.
 | AUTH-FR-009 | Online password change calls `POST /auth/change-password` with `{userId, username, currentPassword, newPassword}`. A server refusal shows the server's message. On success the on-device credentials switch to the new password. | Implemented | `providers/AuthProvider.tsx`, `app/(tabs)/settings.tsx` | AUTH-TC-009 |
 | AUTH-FR-010 | Offline password change works as follows. The current password is checked against the on-device copies. The new password takes effect for offline sign-in immediately. The change is queued and sent once a real session exists, and again on reconnect. If the server accepts, the rep sees "Password updated". If it refuses, the device reverts to the old password and explains why. One change is queued at a time; a second change keeps the original current password. | Implemented | `providers/AuthProvider.tsx`, `lib/auth/pendingPasswordChange.ts` | AUTH-TC-010 |
 | AUTH-FR-011 | While an offline change is queued, signing in online with the new password retries with the queued old password; the queue then delivers the new one. | Implemented | `providers/AuthProvider.tsx` | AUTH-TC-010 |
+| AUTH-FR-012 | A failed sign-in shows a plain-words message, never a technical one (user, 2 Dec 2026). Empty fields or 400 → "Please enter your ID and password."; 401, or a success without a user → "Your ID or password is not correct. Please check them and try again."; 403 → the server's timed-lock text ("Too many failed sign-in attempts. Try again in N minutes."), else "Your account is locked. Please contact your manager or the IT team to unlock it."; 5xx, or a success without a token → "We could not sign you in right now because of a problem on our side. Please try again in a few minutes."; another status with no message of ours (e.g. a mobile network's 410) → "Your mobile network stopped the sign-in. Please switch between Wi-Fi and mobile data, then try again."; online but too slow to answer → "Your internet is too slow to sign in right now. Please check your signal and try again."; offline with no matching login on the phone → "You are offline, and this ID and password could not be checked on this phone. Please check them, or connect to the internet and try again."; an account with no MIE or team → "This ID is not set up for the e-Detailing app yet. Please contact your manager or the IT team."; anything unexpected → "Something went wrong while signing you in. Please try again." The technical cause goes to the console only. | Implemented | `lib/auth/loginMessages.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-011 |
 
 ## 5. Business Rules
 
@@ -79,8 +80,9 @@ Operations `login`, `getOfflineUsers` and `changePassword` in [openapi.json](../
 
 | Condition | Behaviour | User message |
 |---|---|---|
-| Wrong credentials (server reachable) | No offline fallback | Server `message`, or "Invalid username or password" |
-| Server unreachable, no device login | Sign-in refused | "You appear to be offline and no saved login was found on this device. Connect to the internet to sign in the first time." |
+| Wrong credentials (server reachable) | No offline fallback | "Your ID or password is not correct. Please check them and try again." (AUTH-FR-012) |
+| Server unreachable, no device login | Sign-in refused | "You are offline, and this ID and password could not be checked on this phone. Please check them, or connect to the internet and try again." |
+| Server error / unexpected failure | Sign-in refused | "We could not sign you in right now because of a problem on our side…" / "Something went wrong while signing you in. Please try again." |
 | Token expired mid-session | Session ends; queued work kept | Rep returned to sign-in |
 | Offline password change, wrong current | Refused | "Current password is incorrect." |
 | Queued password change refused later | Device reverts to old password | "Password change not applied" + server reason |
@@ -119,6 +121,7 @@ There are no automated tests for this domain yet (see [migration-plan.md](../pro
 | AUTH-TC-008 | Sign out, go offline, sign in again. | Cached doctors, content and pending calls are still present. | AUTH-FR-008, AUTH-DATA-002 |
 | AUTH-TC-009 | Change password online: (a) wrong current, (b) 5-character new, (c) valid. | (a) server message; (b) "Password must be at least 6 characters."; (c) "Password updated successfully." | AUTH-FR-009, AUTH-BR-001 |
 | AUTH-TC-010 | Offline: change password, sign out, sign in with the new password (offline), then go online. | Offline sign-in accepts the new password. Online, "Password updated" is shown and the server accepts the new password. | AUTH-FR-010, AUTH-FR-011, AUTH-SEC-001 |
+| AUTH-TC-011 | Sign in (a) with a wrong password, (b) with the backend stopped while online, (c) offline with an ID never used on the phone, (d) with blank fields. | (a) "Your ID or password is not correct…"; (b) "Your internet is too slow…" or "…a problem on our side…"; (c) "You are offline, and this ID and password could not be checked…"; (d) "Please enter your ID and password." No status codes or technical words in any of them. | AUTH-FR-012 |
 
 ## 12. Dependencies
 

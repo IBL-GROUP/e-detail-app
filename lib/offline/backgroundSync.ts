@@ -2,7 +2,16 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
 import { readStoredSession } from '@/providers/AuthProvider';
-import { runSync } from '@/lib/offline/runSync';
+import {
+  getAccessToken,
+  isOfflineSessionToken,
+  isTokenExpired,
+  setAccessToken,
+} from '@/lib/auth/tokenStore';
+import { flushOutbox, initOutbox } from '@/lib/offline/outbox';
+import { flushPatientOutbox, initPatientOutbox } from '@/lib/offline/patientOutbox';
+import { flushDoctorProfileOutbox, initDoctorProfileOutbox } from '@/lib/offline/doctorProfileOutbox';
+import { contentLogFields, runSync } from '@/lib/offline/runSync';
 import { measurePhoneSpeed } from '@/api/sync';
 import { getSyncMeta, todayWorkday } from '@/lib/offline/syncMeta';
 import { flushUsageToDisk, recordUsageEvent } from '@/lib/usage/usageLog';
@@ -24,26 +33,58 @@ const MINIMUM_INTERVAL_MINUTES = 6 * 60;
 
 // Defined at module load (must be registered in global scope before the OS can
 // invoke it — this file is imported early from the root layout).
+/**
+ * SYNC-FR-012: everything the rep recorded that is still on the phone goes up —
+ * calls, then patients, then doctor profiles. One queue failing never stops
+ * the others; what fails stays queued for the next try.
+ */
+async function uploadQueues(): Promise<void> {
+  const steps: [string, () => Promise<unknown>][] = [
+    ['calls', async () => { await initOutbox(); await flushOutbox(); }],
+    ['patients', async () => { await initPatientOutbox(); await flushPatientOutbox(); }],
+    ['doctor profiles', async () => { await initDoctorProfileOutbox(); await flushDoctorProfileOutbox(); }],
+  ];
+  for (const [name, step] of steps) {
+    try {
+      await step();
+    } catch (error) {
+      console.warn(`[background] ${name} upload failed`, error);
+    }
+  }
+}
+
 TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
   try {
-    // Skip if we already have today's data.
-    const meta = await getSyncMeta();
-    if (meta.lastSyncedFor === todayWorkday()) {
-      return BackgroundTask.BackgroundTaskResult.Success;
-    }
-
     // Need a signed-in rep with a team + MIE id to sync anything.
     const session = await readStoredSession();
     const user = session?.user ?? null;
     if (!session?.token || !user?.mieId || !user?.teamId) {
       return BackgroundTask.BackgroundTaskResult.Success;
     }
+    // An offline session or an expired token cannot reach the server; the app
+    // signs in again when it is opened.
+    if (isOfflineSessionToken(session.token) || isTokenExpired(session.token)) {
+      return BackgroundTask.BackgroundTaskResult.Success;
+    }
+    // With the app closed, nothing has loaded the token yet (AuthProvider does
+    // that on screen): without it every request below is sent unsigned and
+    // answered 401. SYNC-FR-003.
+    if (!getAccessToken()) setAccessToken(session.token);
 
     // No working internet: nothing to sync with — not a sync, not logged. The
     // OS runs the task again later, and the app-open catch-up still covers it.
     // (No retry here, unlike the foreground: the OS gives a background task
     // little time, and a 10s wait would spend it.)
     if (!(await hasWorkingInternet())) {
+      return BackgroundTask.BackgroundTaskResult.Success;
+    }
+
+    // Uploads first, every run: they are the rep's own work (SYNC-FR-012).
+    await uploadQueues();
+
+    // Skip the download if we already have today's data.
+    const meta = await getSyncMeta();
+    if (meta.lastSyncedFor === todayWorkday()) {
       return BackgroundTask.BackgroundTaskResult.Success;
     }
 
@@ -76,8 +117,9 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
         ...extra,
       });
     };
+    let content;
     try {
-      await runSync({ mieId: user.mieId, teamId: user.teamId, onDownload: (d) => { download = d; } });
+      content = await runSync({ mieId: user.mieId, teamId: user.teamId, onDownload: (d) => { download = d; } });
     } catch (error) {
       // The phone's own internet speed, as the foreground sync logs it.
       const endedAt = Date.now();
@@ -85,7 +127,7 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
       await flushUsageToDisk();
       throw error;
     }
-    await logSync('success');
+    await logSync('success', undefined, contentLogFields(content));
     // A headless run ends when this returns — write now, not after a delay.
     await flushUsageToDisk();
     return BackgroundTask.BackgroundTaskResult.Success;

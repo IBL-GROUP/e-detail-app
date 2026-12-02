@@ -3,6 +3,7 @@ import { ApiEndpoints } from '@/api/endpoints';
 import type { DoctorDataRow } from '@/api/doctor';
 import type { ForcingContentRow, TeamBrand } from '@/api/content';
 import { syncErrorCode, type SyncDownload } from '@/lib/usage/syncNetwork';
+import { inSlices } from '@/lib/offline/slices';
 
 export interface DailySyncResponse {
   success: boolean;
@@ -26,6 +27,11 @@ interface DailySyncParams {
   mieId: string;
   /** Told how the download went — once it arrives, or when the request fails. */
   onDownload?: (download: SyncDownload) => void;
+  /**
+   * While it downloads: the day's data received so far and its full size (the
+   * server's X-Sync-Raw-Bytes; null until known). For the progress bar.
+   */
+  onBytes?: (received: number, total: number | null) => void;
 }
 
 /** The UTF-8 size of a response body (its string length when there is no TextEncoder). */
@@ -53,11 +59,36 @@ const headerNumber = (value: unknown) => {
   return value != null && value !== '' && Number.isFinite(n) && n > 0 ? n : null;
 };
 
+/**
+ * The day's data from the line format (routes.sync.js `syncLines`), parsed a
+ * few lines per slice so the screen keeps answering taps while it is read.
+ */
+async function readSyncLines(text: string): Promise<DailySyncResponse> {
+  const lines = text.split('\n');
+  const day = { forcing: {}, doctors: [], unplannedDoctors: [] } as unknown as DailySyncResponse;
+  await inSlices(lines.length, (i) => {
+    if (!lines[i]) return;
+    const line = JSON.parse(lines[i]) as { t: string; id?: string; rows?: unknown[] } & Record<string, unknown>;
+    if (line.t === 'deck') day.forcing[String(line.id)] = (line.rows ?? []) as ForcingContentRow[];
+    else if (line.t === 'doctors') day.doctors.push(...((line.rows ?? []) as DoctorDataRow[]));
+    else if (line.t === 'unplanned') day.unplannedDoctors.push(...((line.rows ?? []) as DoctorDataRow[]));
+    else if (line.t === 'day') {
+      const { t: _t, ...header } = line;
+      Object.assign(day, header);
+    }
+    // The line strings are let go as they are read.
+    lines[i] = '';
+  });
+  if (!day.workdayDate) throw new Error('Sync data incomplete: no day header');
+  return day;
+}
+
 /** One bundled call that returns everything the rep needs for the day. */
 export const getDailySync = async ({
   teamId,
   mieId,
   onDownload,
+  onBytes,
 }: DailySyncParams): Promise<DailySyncResponse> => {
   const startedAt = Date.now();
   // The day's data as the phone sees it — unpacked. The response interceptor
@@ -78,9 +109,12 @@ export const getDailySync = async ({
   let lastDataAt = startedAt;
   // The server's own build time, from its X-Sync-Build-Ms header.
   let serverMs: number | null = null;
+  // The day's data, unpacked, as the server says (for the progress bar).
+  let rawTotal: number | null = null;
   const readSizes = (get: (name: string) => unknown) => {
     const raw = headerNumber(get('x-sync-raw-bytes'));
     const wire = headerNumber(get('x-sync-wire-bytes'));
+    if (raw) rawTotal = raw;
     if (raw && wire) packedRatio = wire / raw;
   };
 
@@ -95,9 +129,12 @@ export const getDailySync = async ({
   }, 1000);
 
   const parse = axios.defaults.transformResponse;
+  const parsers = Array.isArray(parse) ? parse : parse ? [parse] : [];
+  let answer: DailySyncResponse | string;
   try {
-    return (await axios.get(ApiEndpoints.syncDaily, {
-      params: { teamId, mieId },
+    answer = (await axios.get(ApiEndpoints.syncDaily, {
+      // Lines: read a little at a time below, never in one freezing block.
+      params: { teamId, mieId, format: 'lines' },
       timeout: MAX_MS,
       signal: controller.signal,
       onDownloadProgress: (event) => {
@@ -113,9 +150,12 @@ export const getDailySync = async ({
         if (next > unpacked) lastDataAt = Date.now();
         unpacked = next;
         if (unpacked > 0 && firstDataAt == null) firstDataAt = Date.now();
+        onBytes?.(unpacked, rawTotal);
       },
       transformResponse: [
-        (raw: unknown, headers?: unknown) => {
+        // A plain function: axios calls it with its config as `this`, which the
+        // default JSON parser below reads.
+        function (this: unknown, raw: unknown, headers?: unknown) {
           if (typeof raw === 'string') unpacked = Math.max(unpacked, byteLength(raw));
           // No progress event came: it all arrived at once, just now.
           firstDataAt ??= Date.now();
@@ -124,11 +164,14 @@ export const getDailySync = async ({
           if (built != null && built !== '' && Number.isFinite(Number(built))) serverMs = Number(built);
           wireBytes = headerNumber(get('x-sync-wire-bytes'));
           readSizes(get);
-          return raw;
+          // The line format stays text here and is read in slices below. An
+          // error, or a server from before the line format, sends one JSON
+          // object, which is parsed the usual way.
+          if (/ndjson/i.test(String(get('content-type') ?? ''))) return raw;
+          return parsers.reduce((data, fn) => fn.call(this as never, data, headers as never), raw);
         },
-        ...(Array.isArray(parse) ? parse : parse ? [parse] : []),
       ],
-    })) as unknown as DailySyncResponse;
+    })) as unknown as DailySyncResponse | string;
   } catch (error) {
     // Given up by the watchdog: reported as the timeout it is, so it is logged
     // as "timed out" and tried once more like any other.
@@ -140,6 +183,8 @@ export const getDailySync = async ({
     const bytes = wireBytes ?? Math.round(unpacked * (packedRatio ?? 1));
     onDownload?.({ bytes, ms, waitMs: firstDataAt == null ? ms : firstDataAt - startedAt, serverMs });
   }
+  // Read after the download is timed: reading is the phone's work, not the network's.
+  return typeof answer === 'string' ? readSyncLines(answer) : answer;
 };
 
 /** The speed test is small, so a slow connection still finishes it in time. */

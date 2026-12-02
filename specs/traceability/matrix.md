@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 190
+- Requirements: 203
 - Deprecated: 1
-- Implemented: 167
+- Implemented: 180
 - Unconfirmed: 22
-- With any verification (test or test case): 190
+- With any verification (test or test case): 203
 - With an automated test: 9
 
 ## Requirements
@@ -60,6 +60,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | AUTH-FR-009 | Implemented | Online password change calls POST /auth/change-password with {userId, username, currentPa… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `app/(tabs)/settings.tsx` | AUTH-TC-009 |
 | AUTH-FR-010 | Implemented | Offline password change works as follows. The current password is checked against the on-… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `lib/auth/pendingPasswordChange.ts` | AUTH-TC-010 |
 | AUTH-FR-011 | Implemented | While an offline change is queued, signing in online with the new password retries with t… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-010 |
+| AUTH-FR-012 | Implemented | A failed sign-in shows a plain-words message, never a technical one (user, 2 Dec 2026). E… | [auth.md](../domains/auth.md) | `lib/auth/loginMessages.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-011 |
 | AUTH-SEC-001 | Implemented | Plaintext passwords are never written to plain app storage. The one exception is a queued… | [auth.md](../domains/auth.md) | `lib/auth/pendingPasswordChange.ts`, `lib/offline/offlineAuth.ts` | AUTH-TC-010 |
 | AUTH-SEC-002 | Implemented | The offline placeholder token is never sent to the API. | [auth.md](../domains/auth.md) | `config/axios.ts`, `lib/auth/tokenStore.ts` | AUTH-TC-005 |
 | AUTH-SEC-003 | Implemented | Credentials typed for an offline sign-in are held in memory only, and are cleared on upgr… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-005 |
@@ -197,6 +198,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | SYNC-API-001 | Implemented | Asset URLs are normalised to the API origin: localhost/127.0.0.1 hosts and relative /uplo… | [sync.md](../domains/sync.md) | `api/content.ts` | SYNC-TC-001 |
 | SYNC-BR-001 | Implemented | Data is stale when the stored workdayDate differs from today's date on the device (YYYY-M… | [sync.md](../domains/sync.md) | `lib/offline/syncMeta.ts`, `providers/SyncProvider.tsx` | SYNC-TC-002 |
 | SYNC-BR-002 | Implemented | Each slide deck is keyed by team, doctor and rep, exactly as the call screen asks for it.… | [sync.md](../domains/sync.md) | `lib/offline/runSync.ts`, `api/content.ts` | SYNC-TC-001 |
+| SYNC-BR-003 | Implemented | Content downloads stop while the phone has less than 200 MB of free storage (checked befo… | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts` | SYNC-TC-009 |
 | SYNC-DATA-001 | Implemented | The query cache is saved to a device file (react-query-cache key) and kept for 7 days. On… | [sync.md](../domains/sync.md) | `lib/offline/persister.ts`, `providers/QueryProvider.tsx` | SYNC-TC-006 |
 | SYNC-DATA-002 | Implemented | Key–value storage is one JSON file per key, documentDirectory/e-detail-offline-<key>.json… | [sync.md](../domains/sync.md) | `lib/offline/fileStore.ts`, `lib/offline/syncMeta.ts`, `lib/offline/plannedBulk.ts` | SYNC-TC-006 |
 | SYNC-FR-001 | Implemented | A sync calls GET /sync/daily?teamId&mieId once. It then: (1) seeds the planned doctors, t… | [sync.md](../domains/sync.md) | `lib/offline/runSync.ts`, `api/sync.ts` | SYNC-TC-001 |
@@ -207,8 +209,19 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | SYNC-FR-006 | Implemented | On app open and after sign-in, the app downloads every rep's planned list (GET /doctor/pl… | [sync.md](../domains/sync.md) | `lib/offline/plannedBulk.ts`, `providers/AuthProvider.tsx`, `providers/SyncProvider.tsx` | SYNC-TC-005 |
 | SYNC-FR-007 | Implemented | Images are downloaded to documentDirectory/offline-images/ (3 at a time); files no longer… | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts`, `components/ui/OfflineImage.tsx` | SYNC-TC-001 |
 | SYNC-FR-008 | Implemented | Settings › Offline Data shows connection state, last synced time (or "Never") and a Sync … | [sync.md](../domains/sync.md) | `app/(tabs)/settings.tsx`, `views/settings/SyncDetailsModal.tsx` | SYNC-TC-002 |
+| SYNC-FR-009 | Implemented | A content file that fails to download is tried up to 3 times in all, 1 s and then 3 s apa… | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts` | SYNC-TC-008 |
+| SYNC-FR-010 | Implemented | The phone keeps the list of the last sync's content files. Files on it that are not on th… | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts`, `providers/SyncProvider.tsx` | SYNC-TC-008 |
+| SYNC-FR-011 | Implemented | Sync Details shows an Offline Slides card ("All N slides are saved for offline use", or "… | [sync.md](../domains/sync.md) | `views/settings/SyncDetailsModal.tsx`, `app/(tabs)/settings.tsx`, `lib/offline/runSync.ts` | SYNC-TC-008, SYNC-TC-009 |
+| SYNC-FR-012 | Implemented | The background task (SYNC-FR-003) first uploads everything queued on the phone — calls, t… | [sync.md](../domains/sync.md) | `lib/offline/backgroundSync.ts` | SYNC-TC-010 |
+| SYNC-FR-013 | Implemented | While the app is open and a server token is held, queued calls, patients and profiles are… | [sync.md](../domains/sync.md) | `providers/OutboxProvider.tsx` | SYNC-TC-011 |
+| SYNC-FR-014 | Implemented | When the app leaves the foreground, and whenever queued calls reach the server, the app r… | [sync.md](../domains/sync.md) | `lib/usage/callCounts.ts`, `components/UsageTracker.tsx` | SYNC-TC-012 |
+| SYNC-FR-015 | Implemented | While a sync runs with data on the phone, the app stays usable and the banner reads the s… | [sync.md](../domains/sync.md) | `components/ui/SyncGate.tsx`, `lib/offline/syncProgress.ts`, `lib/offline/runSync.ts`, `api/sync.ts` | SYNC-TC-013 |
+| SYNC-FR-016 | Implemented | Each sync records what it brought down besides the day's data: the content files it actua… | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts`, `lib/offline/runSync.ts` | SYNC-TC-014 |
+| SYNC-FR-017 | Implemented | Queued uploads — call, patient and doctor-profile batches and usage events — are sent gzi… | [sync.md](../domains/sync.md) | `lib/net/compressedPost.ts`, `api/calls.ts`, `lib/offline/patientOutbox.ts`, `lib/offline/doctorProfileOutbox.ts`, `lib/usage/usageLog.ts` | SYNC-TC-015 |
+| SYNC-FR-018 | Implemented | On Android a content file whose download is cut off resumes from where it stopped. Bytes … | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts` | SYNC-TC-016 |
 | SYNC-NFR-001 | Implemented | Screens are online-first. Queries refetch on mount and on reconnect (fresh for 5 min, 1 r… | [sync.md](../domains/sync.md) | `providers/QueryProvider.tsx` | SYNC-TC-006 |
-| SYNC-NFR-002 | Implemented | Sync must not freeze the UI. Cache writes are batched into one notification, the sync yie… | [sync.md](../domains/sync.md) | `lib/offline/runSync.ts`, `providers/SyncProvider.tsx` | SYNC-TC-001 |
+| SYNC-NFR-002 | Implemented | Sync must not freeze the UI. Cache writes are batched into one notification, the sync yie… | [sync.md](../domains/sync.md) | `lib/offline/runSync.ts`, `providers/SyncProvider.tsx`, `lib/offline/slices.ts`, `lib/offline/persister.ts`, `providers/QueryProvider.tsx`, `api/sync.ts` | SYNC-TC-001 |
+| SYNC-NFR-003 | Implemented | Every foreground sync measures how long the screen was held up: a 50 ms timer that fires … | [sync.md](../domains/sync.md) | `lib/offline/syncProgress.ts`, `providers/SyncProvider.tsx` | SYNC-TC-013 |
 | SYNC-SEC-001 | Implemented | Cached data is keyed by rep (mieId/teamId), so a different rep signing in on the same pho… | [sync.md](../domains/sync.md) | `api/doctor.ts`, `api/content.ts`, `providers/AuthProvider.tsx` | SYNC-TC-007 |
 | TEL-BR-001 | Unconfirmed | The queue holds at most 5000 events, dropping the oldest first. Progress is checkpointed … | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts` | TEL-TC-003 |
 | TEL-DATA-001 | Implemented | Every event has id (UUID), type, at and user fields (user_id, user_name, display_name, mi… | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts`, `lib/crash/crashReporter.ts` | TEL-TC-003 |
@@ -220,7 +233,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Known gaps and open questions
 
-62 recorded, 61 open. Each needs a decision from its owner. Resolve it in its spec, then regenerate.
+62 recorded, 60 open. Each needs a decision from its owner. Resolve it in its spec, then regenerate.
 
 | Gap | Status | Observation | Spec |
 |---|---|---|---|
@@ -280,7 +293,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | SECR-GAP-007 | Open | Data screens are reachable by deep link without their permission, and the endpoints do not check permission codes (PERM-GAP-001). | [security.md](../standards/security.md) |
 | SYNC-GAP-001 | Open | The stale check compares the server's workdayDate with the device's local date. A device clock or time zone that differs from the server's … | [sync.md](../domains/sync.md) |
 | SYNC-GAP-002 | Open | doctors, unplannedDoctors and forcing in /sync/daily have no fallback, so if the backend omits one the whole sync fails. The imageUrls fiel… | [sync.md](../domains/sync.md) |
-| SYNC-GAP-003 | Open | Neither the background task nor runSync flushes the upload queues, so queued calls upload only while the app is open. Confirm whether the o… | [sync.md](../domains/sync.md) |
+| SYNC-GAP-003 | Resolved | Neither the background task nor runSync flushes the upload queues, so queued calls upload only while the app is open. Confirm whether the o… | [sync.md](../domains/sync.md) |
 | SYNC-GAP-004 | Open | /doctor/planned-all puts every rep's planned list on every phone, behind the shared app key (see AUTH-GAP-001). Confirm this is acceptable … | [sync.md](../domains/sync.md) |
 | SYNC-GAP-005 | Open | clearImageCache() is documented as "used on logout" but is never called, so images persist across reps on a shared phone. This may be inten… | [sync.md](../domains/sync.md) |
 | SYNC-GAP-006 | Open | The sync speed logging built on sandbox (the phone speed test measurePhoneSpeed in api/sync.ts calling GET /sync/speedtest, packed-size spe… | [sync.md](../domains/sync.md) |

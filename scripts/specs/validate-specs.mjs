@@ -203,19 +203,21 @@ export function normalisePath(p) {
 export function extractHttpCalls(root) {
   const constants = loadEndpointConstants(root);
   const calls = [];
+  // axios.<method>(path), or postCompressed(path) — a gzip-compressed POST
+  // (lib/net/compressedPost.ts, SYNC-FR-017).
   const callRe = new RegExp(
-    `\\baxios\\.(${HTTP_METHODS.join('|')})\\s*(?:<[^>]*>)?\\(\\s*(?:'([^']+)'|"([^"]+)"|\`([^\`]+)\`|ApiEndpoints\\.(\\w+))`,
+    `\\b(?:axios\\.(${HTTP_METHODS.join('|')})|(postCompressed))\\s*(?:<[^>]*>)?\\(\\s*(?:'([^']+)'|"([^"]+)"|\`([^\`]+)\`|ApiEndpoints\\.(\\w+))`,
     'g',
   );
   for (const dir of SOURCE_DIRS) {
     for (const file of walk(path.join(root, dir), (n) => SOURCE_EXT.test(n))) {
       const text = fs.readFileSync(file, 'utf8');
       for (const m of text.matchAll(callRe)) {
-        const raw = m[2] ?? m[3] ?? m[4] ?? constants[m[5]];
+        const raw = m[3] ?? m[4] ?? m[5] ?? constants[m[6]];
         if (!raw || !raw.startsWith('/')) continue;
         const line = text.slice(0, m.index).split('\n').length;
         calls.push({
-          method: m[1].toUpperCase(),
+          method: (m[1] ?? 'post').toUpperCase(),
           path: normalisePath(raw),
           file: toPosix(path.relative(root, file)),
           line,

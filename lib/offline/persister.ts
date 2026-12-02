@@ -1,7 +1,8 @@
 import type { Query } from '@tanstack/react-query';
 import type { Persister, PersistedClient } from '@tanstack/react-query-persist-client';
 import { afterInteractions } from '@/lib/afterInteractions';
-import { readJson, writeJson, removeRaw } from './fileStore';
+import { readJson, writeRaw, removeRaw } from './fileStore';
+import { inSlices } from './slices';
 
 /**
  * Persists the React Query cache to the device so the doctor lists, forcing
@@ -33,9 +34,31 @@ const WRITE_THROTTLE_MS = 4000;
 // note (DINFO-DATA-005); a v4 cache would show "Captured" until refetched.
 export const CACHE_BUSTER = 'v5';
 
+/**
+ * The cache as JSON text, built a few queries per slice (lib/offline/slices.ts)
+ * rather than in one JSON.stringify: the whole cache — every deck — at once
+ * held the JS thread long enough to freeze the screen. Same text either way.
+ */
+async function serializeInSlices(client: PersistedClient): Promise<string> {
+  const { queries } = client.clientState;
+  const parts: string[] = new Array(queries.length);
+  await inSlices(queries.length, (i) => {
+    parts[i] = JSON.stringify(queries[i]);
+  });
+  const MARK = '"__queries__"';
+  const skeleton = JSON.stringify({
+    ...client,
+    clientState: { ...client.clientState, queries: '__queries__' },
+  });
+  return skeleton.replace(MARK, `[${parts.join(',')}]`);
+}
+
 export function createFilePersister(): Persister {
   let pending: PersistedClient | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Writes one after another, so a slower, older write can never land after a
+  // newer one and leave stale data on disk.
+  let writing: Promise<void> = Promise.resolve();
 
   const flush = () => {
     timer = null;
@@ -45,7 +68,9 @@ export function createFilePersister(): Persister {
       if (pending) {
         const toWrite = pending;
         pending = null;
-        void writeJson(CLIENT_KEY, toWrite);
+        writing = writing
+          .then(async () => writeRaw(CLIENT_KEY, await serializeInSlices(toWrite)))
+          .catch((error) => console.warn('[offline] cache save failed', error));
       }
     });
   };
@@ -66,6 +91,8 @@ export function createFilePersister(): Persister {
         clearTimeout(timer);
         timer = null;
       }
+      // A save still running would otherwise put the cache back after this.
+      await writing;
       await removeRaw(CLIENT_KEY);
     },
   };

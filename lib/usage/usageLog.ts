@@ -4,7 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { afterInteractions } from '@/lib/afterInteractions';
 
-import axios from '@/config/axios';
+import { postCompressed } from '@/lib/net/compressedPost';
 import { getAccessToken, isOfflineSessionToken } from '@/lib/auth/tokenStore';
 import { APP_VERSION_WITH_BUILD } from '@/lib/appVersion';
 
@@ -35,7 +35,9 @@ export type UsageEventType =
   | 'sync'
   | 'login'
   | 'logout'
-  | 'crash';
+  | 'crash'
+  // The day's completed calls as the phone counts them (lib/usage/callCounts.ts).
+  | 'calls';
 
 /** The rep an event belongs to — a snapshot, since the queue can outlive a session. */
 export interface UsageUser {
@@ -398,7 +400,7 @@ export async function flushUsage(): Promise<void> {
       const batch = store?.events.slice(0, BATCH_SIZE) ?? [];
       if (!store || batch.length === 0) return;
 
-      await axios.post('/usage/app-events', {
+      await postCompressed('/usage/app-events', {
         device: {
           device_id: store.deviceId,
           platform: Platform.OS,

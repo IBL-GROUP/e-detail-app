@@ -178,7 +178,7 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
-  const { lastSyncedAt, isOnline, status, syncNow } = useSync();
+  const { lastSyncedAt, isOnline, status, syncNow, content, isFetchingContent, downloadContent } = useSync();
   const { flushNow } = useOutbox();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -301,6 +301,57 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
                 </Text>
               ) : null}
             </View>
+
+            {content.total > 0 ? (
+              <View style={styles.card}>
+                <SectionLabel>OFFLINE SLIDES</SectionLabel>
+                {/* SYNC-FR-011: what is not on the phone, and why. */}
+                <View style={styles.infoRow}>
+                  <Ionicons
+                    name={content.missing > 0 ? 'images-outline' : 'cloud-done-outline'}
+                    size={18}
+                    color={content.missing > 0 ? Colors.warning : Colors.success}
+                  />
+                  <Text style={styles.infoText}>
+                    {content.missing > 0
+                      ? `${content.missing} of ${content.total} slides are not on this phone yet`
+                      : `All ${content.total} slides are saved for offline use`}
+                  </Text>
+                  {content.missing > 0 && isOnline && !content.lowStorage ? (
+                    <Pressable
+                      onPress={() => void downloadContent()}
+                      disabled={isFetchingContent || status === 'syncing'}
+                      accessibilityLabel="Download missing slides"
+                      style={({ pressed }) => [
+                        styles.retryButton,
+                        isFetchingContent && styles.retryButtonBusy,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {isFetchingContent ? (
+                        <ActivityIndicator size="small" color={Colors.primary} />
+                      ) : (
+                        <>
+                          <Ionicons name="download-outline" size={13} color={Colors.primary} />
+                          <Text style={styles.retryText}>Download</Text>
+                        </>
+                      )}
+                    </Pressable>
+                  ) : null}
+                </View>
+                {content.missing > 0 && content.lowStorage ? (
+                  <Text style={styles.errorText}>
+                    Phone storage is almost full. Free up some space and they will download
+                    automatically.
+                  </Text>
+                ) : content.missing > 0 ? (
+                  <Text style={styles.hint}>
+                    They download automatically when you are online. Until then those slides
+                    need the internet.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
 
             <View style={styles.card}>
               <SectionLabel>PENDING CHANGES</SectionLabel>

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import axios from '@/config/axios';
+import { postCompressed } from '@/lib/net/compressedPost';
 import { useLocalCalls } from '@/lib/offline/useLocalCalls';
 import { useOfflineFallback, withOfflineState } from '@/api/offlineFallback';
 import {
@@ -113,7 +114,7 @@ export const postCall = async (
 export const postCallsBatch = async (
   calls: BatchCallItem[],
 ): Promise<BatchCallResponse> => {
-  return axios.post('/calls/batch', { calls }) as unknown as Promise<BatchCallResponse>;
+  return postCompressed<BatchCallResponse>('/calls/batch', { calls });
 };
 
 /** Doctor ids this rep has RECORDED a call for today (from call_tracking). */

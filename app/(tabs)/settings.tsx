@@ -114,7 +114,7 @@ export default function SettingsScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
   const { user, logout, changePassword } = useAuth();
-  const { lastSyncedAt, isOnline, status, syncNow } = useSync();
+  const { lastSyncedAt, isOnline, status, syncNow, content } = useSync();
   const backlog = useSyncBacklog(user?.mieId);
   const [isSyncDetailsVisible, setIsSyncDetailsVisible] = useState(false);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
@@ -284,6 +284,19 @@ export default function SettingsScreen() {
                   {formatSyncedAt(lastSyncedAt)}
                 </Text>
               </View>
+              {content.total > 0 ? (
+                <View style={styles.securityRow}>
+                  <Text style={styles.securityLabel}>Offline slides</Text>
+                  {/* SYNC-FR-011 */}
+                  <Text style={styles.accountValue}>
+                    {content.missing === 0
+                      ? 'All saved'
+                      : content.lowStorage
+                        ? `${content.missing} missing · storage full`
+                        : `${content.missing} missing`}
+                  </Text>
+                </View>
+              ) : null}
               <View style={styles.syncActions}>
                 <AppButton
                   label={status === 'syncing' ? 'Syncing…' : 'Sync now'}

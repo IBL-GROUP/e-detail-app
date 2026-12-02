@@ -1,13 +1,17 @@
-import { notifyManager } from '@tanstack/react-query';
-import { persistQueryClientSave } from '@tanstack/react-query-persist-client';
+import { notifyManager } from "@tanstack/react-query";
+import { persistQueryClientSave } from "@tanstack/react-query-persist-client";
 
-import { queryClient } from '@/providers/QueryProvider';
-import { filePersister, CACHE_BUSTER, shouldPersistQuery } from '@/lib/offline/persister';
+import { queryClient } from "@/providers/QueryProvider";
+import {
+  filePersister,
+  CACHE_BUSTER,
+  shouldPersistQuery,
+} from "@/lib/offline/persister";
 import {
   plannedDoctorsKey,
   doctorsKey,
   type DoctorDataResponse,
-} from '@/api/doctor';
+} from "@/api/doctor";
 import {
   forcingContentKey,
   forcingImageUrls,
@@ -15,23 +19,24 @@ import {
   teamBrandImageUrls,
   teamBrandsKey,
   type ForcingContentResponse,
-} from '@/api/content';
-import { getDailySync } from '@/api/sync';
-import { teamSkusKey } from '@/api/sku';
-import { syncImages, loadImageManifest, type DownloadProgress } from './imageCache';
-import { setSyncMeta } from './syncMeta';
-import type { SyncDownload } from '@/lib/usage/syncNetwork';
-
-/**
- * Gives the UI thread one turn. Sync runs on the same JS thread as the screen,
- * so between its heavy steps it steps aside and lets pending taps through.
- */
-const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+} from "@/api/content";
+import { getDailySync } from "@/api/sync";
+import { teamSkusKey } from "@/api/sku";
+import {
+  syncImages,
+  loadImageManifest,
+  type ContentCacheState,
+} from "./imageCache";
+import type { SyncProgress } from "./syncProgress";
+import { setSyncMeta } from "./syncMeta";
+import { inSlices, yieldToUi } from "./slices";
+import type { SyncDownload } from "@/lib/usage/syncNetwork";
 
 export interface RunSyncParams {
   mieId: string;
   teamId: number;
-  onProgress?: (progress: DownloadProgress) => void;
+  /** Where the sync is, for the progress bar (SYNC-FR-015). */
+  onProgress?: (progress: SyncProgress) => void;
   /** How the day's data download went, or how far it got (for the usage log). */
   onDownload?: (download: SyncDownload) => void;
 }
@@ -50,21 +55,33 @@ export async function runSync({
   teamId,
   onProgress,
   onDownload,
-}: RunSyncParams): Promise<void> {
+}: RunSyncParams): Promise<ContentCacheState> {
   await loadImageManifest();
 
-  const payload = await getDailySync({ teamId, mieId, onDownload });
+  onProgress?.({ phase: "download", done: 0, total: 0 });
+  const payload = await getDailySync({
+    teamId,
+    mieId,
+    onDownload,
+    onBytes: (done, total) => onProgress?.({ phase: "download", done, total: total ?? 0 }),
+  });
+  onProgress?.({ phase: "prepare", done: 0, total: 0 });
 
   // Let the screen handle any tap that queued during the download above before
   // the heavy part starts.
   await yieldToUi();
 
-  // ALL the seeding below happens in ONE notification batch. Each setQueryData
-  // otherwise tells the cache's listeners on its own — and the persister that
-  // saves the cache to disk re-packs the WHOLE cache on every one. With a deck
-  // per doctor that was hundreds of full re-packs back to back, which held the
-  // JS thread long enough for taps anywhere in the app to go dead mid-sync.
-  // Batched, the listeners hear once, at the end.
+  // Filled in slices (lib/offline/slices.ts) so the screen keeps answering taps:
+  // the lists first, then the slide decks a few at a time, each slice one
+  // notification batch. The save to disk takes one snapshot per burst of
+  // changes (AppQueryProvider), not one per change — one per change, ~1,200
+  // for ~600 decks, was what froze the app mid-sync.
+  //
+  // The lists go in one at a time, with the screen served between them: each
+  // one redraws whatever screen shows it (the Doctors list, the e-Detailing
+  // tab…), and all of them in one go made one long freeze (SYNC-NFR-003). The
+  // screens update in place as each arrives — the rep keeps the old data on
+  // screen until the new one replaces it.
   const imageUrls: string[] = [];
   notifyManager.batch(() => {
     // 1) Seed the planned-doctors infinite query (one page with the full set).
@@ -81,7 +98,10 @@ export async function runSync({
       pages: [doctorsPage],
       pageParams: [0],
     });
+  });
+  await yieldToUi();
 
+  notifyManager.batch(() => {
     // Seed the team's unplanned doctor pool (default, no-search key) so the
     // Unplanned tab works offline too.
     const unplannedPage: DoctorDataResponse = {
@@ -97,7 +117,10 @@ export async function runSync({
       pages: [unplannedPage],
       pageParams: [0],
     });
+  });
+  await yieldToUi();
 
+  notifyManager.batch(() => {
     // Seed the team's SKUs for the call summary "Samples Provided" picker.
     queryClient.setQueryData(teamSkusKey(teamId), payload.teamSkus ?? []);
 
@@ -108,11 +131,18 @@ export async function runSync({
     const teamBrands = normalizeTeamBrands(payload.teamBrands ?? []);
     queryClient.setQueryData(teamBrandsKey(teamId), teamBrands);
     imageUrls.push(...teamBrandImageUrls(teamBrands));
+  });
 
-    // 2) Seed each doctor's forcing query + collect the image URLs (as the slides
-    //    will request them, so the cached file keys match). Forcing is keyed by
-    //    doctorId (matched server-side against the doctor's specialties).
-    for (const [doctorId, rows] of Object.entries(payload.forcing)) {
+  await yieldToUi();
+
+  // 2) Seed each doctor's forcing query + collect the image URLs (as the slides
+  //    will request them, so the cached file keys match). Forcing is keyed by
+  //    doctorId (matched server-side against the doctor's specialties).
+  const decks = Object.entries(payload.forcing);
+  await inSlices(
+    decks.length,
+    (i) => {
+      const [doctorId, rows] = decks[i];
       const response: ForcingContentResponse = {
         success: true,
         count: rows.length,
@@ -129,16 +159,22 @@ export async function runSync({
         response,
       );
       imageUrls.push(...forcingImageUrls(response));
-    }
-  });
+      onProgress?.({ phase: "prepare", done: i + 1, total: decks.length });
+    },
+    (run) => notifyManager.batch(run),
+  );
 
   // Same again before the long download, and before the final save.
   await yieldToUi();
 
-  // 3) Download the slide images for offline playback.
-  await syncImages([...new Set(imageUrls)], onProgress);
+  // 3) Download the slide images for offline playback. Files that still fail
+  //    do not fail the sync: they are reported and fetched later (SYNC-FR-010).
+  const content = await syncImages([...new Set(imageUrls)], (p) =>
+    onProgress?.({ phase: "content", done: p.done, total: p.total }),
+  );
 
   await yieldToUi();
+  onProgress?.({ phase: "save", done: 0, total: 0 });
 
   // 4) Persist the seeded cache (provider auto-persist doesn't run headless),
   //    then stamp the server's workday.
@@ -155,4 +191,15 @@ export async function runSync({
     lastSyncedFor: payload.workdayDate,
     lastSyncedAt: new Date().toISOString(),
   });
+  return content;
 }
+
+/** The content result as usage-log fields (SYNC-FR-011). */
+export const contentLogFields = (content: ContentCacheState) => ({
+  content_total: content.total,
+  content_missing: content.missing,
+  content_low_storage: content.lowStorage,
+  // SYNC-FR-016: what this sync actually downloaded besides the day's data.
+  content_downloaded: content.downloadedFiles ?? 0,
+  content_bytes: content.downloadedBytes ?? 0,
+});

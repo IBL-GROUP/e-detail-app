@@ -1,5 +1,15 @@
-import { QueryClient, onlineManager } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { useEffect, useRef, useState } from 'react';
+import {
+  IsRestoringProvider,
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from '@tanstack/react-query';
+import {
+  persistQueryClientRestore,
+  persistQueryClientSave,
+  type PersistQueryClientOptions,
+} from '@tanstack/react-query-persist-client';
 import NetInfo from '@react-native-community/netinfo';
 import { filePersister, CACHE_BUSTER, shouldPersistQuery } from '@/lib/offline/persister';
 
@@ -46,23 +56,76 @@ interface AppQueryProviderProps {
   children: React.ReactNode;
 }
 
+const persistOptions: PersistQueryClientOptions = {
+  queryClient,
+  persister: filePersister,
+  maxAge: WEEK_MS,
+  buster: CACHE_BUSTER,
+  dehydrateOptions: {
+    // Every query holding data — a failed refresh must not drop it from
+    // the device (see shouldPersistQuery).
+    shouldDehydrateQuery: shouldPersistQuery,
+  },
+};
+
+/**
+ * How long cache changes are gathered before ONE snapshot of the cache is
+ * taken for saving. The library's own subscription (PersistQueryClientProvider)
+ * snapshots the whole cache on EVERY change: a sync seeds ~600 decks, each one
+ * two changes, so a sync ended in ~1,200 whole-cache snapshots in one unbroken
+ * block on the JS thread — the app froze, taps dead, until it finished. The
+ * write itself is throttled again by the persister (lib/offline/persister.ts),
+ * which always writes within seconds, so nothing is held back for long.
+ */
+const SNAPSHOT_GATHER_MS = 1_000;
+const CACHE_EVENTS = new Set(['added', 'removed', 'updated']);
+
+/** Saves the cache after changes, one snapshot per burst of them. */
+function subscribeCoalesced(): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const save = () => {
+    timer = null;
+    void persistQueryClientSave(persistOptions);
+  };
+  const onEvent = (event: { type: string }) => {
+    if (!CACHE_EVENTS.has(event.type) || timer) return;
+    timer = setTimeout(save, SNAPSHOT_GATHER_MS);
+  };
+  const offQueries = queryClient.getQueryCache().subscribe(onEvent);
+  const offMutations = queryClient.getMutationCache().subscribe(onEvent);
+  return () => {
+    offQueries();
+    offMutations();
+    // A gathered change is still saved, never dropped.
+    if (timer) {
+      clearTimeout(timer);
+      save();
+    }
+  };
+}
+
+/**
+ * PersistQueryClientProvider's behaviour (restore the saved cache first, with
+ * queries held until then, then save on change), with the saving coalesced.
+ */
 export function AppQueryProvider({ children }: AppQueryProviderProps) {
+  const [isRestoring, setIsRestoring] = useState(true);
+  const didRestore = useRef(false);
+
+  useEffect(() => {
+    if (!didRestore.current) {
+      didRestore.current = true;
+      persistQueryClientRestore(persistOptions)
+        .catch(() => undefined)
+        .finally(() => setIsRestoring(false));
+    }
+    return isRestoring ? undefined : subscribeCoalesced();
+  }, [isRestoring]);
+
   return (
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{
-        persister: filePersister,
-        maxAge: WEEK_MS,
-        buster: CACHE_BUSTER,
-        dehydrateOptions: {
-          // Every query holding data — a failed refresh must not drop it from
-          // the device (see shouldPersistQuery).
-          shouldDehydrateQuery: shouldPersistQuery,
-        },
-      }}
-    >
-      {children}
-    </PersistQueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <IsRestoringProvider value={isRestoring}>{children}</IsRestoringProvider>
+    </QueryClientProvider>
   );
 }
 

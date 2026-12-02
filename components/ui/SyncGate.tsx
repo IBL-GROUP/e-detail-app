@@ -8,6 +8,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useSync } from '@/providers/SyncProvider';
 import { AppButton } from '@/components/ui/AppButton';
 import { StatusBannerProvider } from '@/components/ui/ScreenTopInset';
+import { syncPercent, syncPhaseText } from '@/lib/offline/syncProgress';
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -44,13 +45,12 @@ export function SyncGate({ children }: { children: ReactNode }) {
         <View style={styles.fullScreen}>
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.title}>Preparing today&apos;s calls…</Text>
-          {progress ? (
-            <Text style={styles.subtitle}>
-              Downloading content {progress.done}/{progress.total}
-            </Text>
-          ) : (
-            <Text style={styles.subtitle}>Fetching your schedule</Text>
-          )}
+          <Text style={styles.subtitle}>{syncPhaseText(progress)}</Text>
+          {/* SYNC-FR-015 */}
+          <View style={styles.gateTrack}>
+            <View style={[styles.gateFill, { width: `${Math.max(3, syncPercent(progress))}%` }]} />
+          </View>
+          <Text style={styles.percent}>{syncPercent(progress)}%</Text>
         </View>
       );
     }
@@ -113,9 +113,8 @@ export function SyncGate({ children }: { children: ReactNode }) {
     bannerText = 'Signed in offline · tap to sign in again and sync';
     onBannerPress = () => void logout();
   } else if (bannerSyncing) {
-    bannerText = progress
-      ? `Syncing… ${progress.done}/${progress.total}`
-      : 'Syncing today’s content…';
+    // SYNC-FR-015: the stage and how far along; the app stays usable meanwhile.
+    bannerText = `${syncPhaseText(progress)} ${syncPercent(progress)}% · you can keep working`;
   } else {
     bannerText = `Offline · showing data from ${formatDate(lastSyncedFor)}`;
   }
@@ -134,16 +133,23 @@ export function SyncGate({ children }: { children: ReactNode }) {
   return (
     <View style={styles.flex}>
       {showBanner ? (
-        <View style={bannerStyle}>
-          {/* Light icons on the coloured banner; unmounting restores the
-              root StatusBar's own style. */}
-          <StatusBar style="light" />
-          {bannerSyncing ? (
-            <ActivityIndicator size="small" color={Colors.textOnDark} />
+        <View>
+          <View style={bannerStyle}>
+            {/* Light icons on the coloured banner; unmounting restores the
+                root StatusBar's own style. */}
+            <StatusBar style="light" />
+            {bannerSyncing ? (
+              <ActivityIndicator size="small" color={Colors.textOnDark} />
+            ) : null}
+            <Text style={styles.bannerText} onPress={onBannerPress}>
+              {bannerText}
+            </Text>
+          </View>
+          {status === 'syncing' ? (
+            <View style={styles.bannerTrack}>
+              <View style={[styles.bannerFill, { width: `${Math.max(2, syncPercent(progress))}%` }]} />
+            </View>
           ) : null}
-          <Text style={styles.bannerText} onPress={onBannerPress}>
-            {bannerText}
-          </Text>
         </View>
       ) : null}
       <StatusBannerProvider value={showBanner}>
@@ -186,6 +192,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   bannerInfo: { backgroundColor: Colors.primary },
+  // SYNC-FR-015: a thin bar under the banner, filling as the sync goes.
+  bannerTrack: { height: 3, backgroundColor: Colors.primary, opacity: 0.95 },
+  bannerFill: { height: 3, backgroundColor: Colors.textOnDark },
+  gateTrack: {
+    width: 240,
+    height: 6,
+    borderRadius: 3,
+    marginTop: 6,
+    backgroundColor: Colors.border,
+    overflow: 'hidden',
+  },
+  gateFill: { height: 6, borderRadius: 3, backgroundColor: Colors.primary },
+  percent: { fontSize: 12, color: Colors.textMuted },
   bannerOffline: { backgroundColor: Colors.danger },
   bannerText: {
     color: Colors.textOnDark,

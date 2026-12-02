@@ -40,6 +40,7 @@ import { bootstrapPlannedBulk } from '@/lib/offline/plannedBulk';
 import { OFFLINE_SYNC_KEY } from '@/config/app-sync';
 import { recordUsageEvent } from '@/lib/usage/usageLog';
 import { loadPermissions, resetPermissions } from '@/lib/auth/permissions';
+import { LOGIN_MESSAGES, friendlyError, loginResponseError } from '@/lib/auth/loginMessages';
 
 /**
  * The mobile app is used exclusively by TSOs / MIEs (field reps), so the only
@@ -177,31 +178,26 @@ async function apiLogin(
       { timeout },
     )) as unknown as LoginResponse;
   } catch (error: any) {
-    const message =
-      error?.response?.data?.message ||
-      error?.message ||
-      'Unable to sign in. Please try again.';
-    const wrapped = new Error(message) as Error & { isNetworkError?: boolean };
     // No `response` means the request never reached the server (offline /
-    // unreachable), as opposed to a real 401/403 from the backend.
-    wrapped.isNetworkError = !error?.response;
-    throw wrapped;
+    // unreachable), as opposed to a real 401/403 from the backend. The caller
+    // turns that into an offline sign-in or the "too slow" message.
+    if (!error?.response) throw friendlyError(LOGIN_MESSAGES.SLOW, { isNetworkError: true });
+    // An answer: in plain words, never the server's technical text (AUTH-FR-012).
+    throw loginResponseError(error.response.status, error.response.data?.message);
   }
 
   if (!payload?.success || !payload.user) {
-    throw new Error(payload?.message || 'Invalid username or password');
+    throw friendlyError(LOGIN_MESSAGES.WRONG);
   }
   // Without a token nothing else in the API is reachable, so treat it as a
   // failed sign-in rather than letting the rep into an app that can't sync.
   if (!payload.token) {
-    throw new Error('Sign-in failed: the server did not issue a session token.');
+    throw friendlyError(LOGIN_MESSAGES.SERVER);
   }
 
   const { user: u } = payload;
   if (u.mieId == null || u.teamId == null) {
-    throw new Error(
-      'This account is not registered as a field rep (MIE). Please contact your administrator.',
-    );
+    throw friendlyError(LOGIN_MESSAGES.NOT_FIELD_REP);
   }
 
   const user: AuthUser = {
@@ -259,9 +255,7 @@ export async function bootstrapOfflineUsers(): Promise<void> {
 /** Build a rep session from a mirrored user record (throws if not a field rep). */
 function offlineRecordToSession(rec: OfflineUserRecord): PersistedSession {
   if (rec.mieId == null || rec.teamId == null) {
-    throw new Error(
-      'This account is not registered as a field rep (MIE). Please contact your administrator.',
-    );
+    throw friendlyError(LOGIN_MESSAGES.NOT_FIELD_REP);
   }
   const user: AuthUser = {
     userId: rec.userId,
@@ -449,9 +443,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // an offline sign-in; with a connection still there, say so and let the
         // rep try again — never quietly switch them to offline.
         if (error?.isNetworkError && !(await isDefinitelyOffline())) {
-          throw new Error(
-            'Your connection is too slow to reach the server right now. Please check your signal and try again.',
-          );
+          throw friendlyError(LOGIN_MESSAGES.SLOW);
         }
         throw error;
       }
@@ -477,9 +469,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           void recordUsageEvent('login', offlineSession.user, { mode: 'offline' });
           return;
         }
-        throw new Error(
-          'You appear to be offline and no saved login was found on this device. Connect to the internet to sign in the first time.',
-        );
+        throw friendlyError(LOGIN_MESSAGES.OFFLINE_NO_MATCH);
       }
       throw error;
     }

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { LOGIN_MESSAGES, loginErrorMessage } from '@/lib/auth/loginMessages';
 
 export default function LoginScreen() {
   const { isAuthenticated, isHydrated, login, isSyncingOfflineUsers } = useAuth();
@@ -48,7 +49,7 @@ export default function LoginScreen() {
 
   const handleSubmit = async () => {
     if (!username.trim() || !password) {
-      setLoginError('Enter both username and password.');
+      setLoginError(LOGIN_MESSAGES.MISSING);
       return;
     }
 
@@ -58,9 +59,9 @@ export default function LoginScreen() {
     try {
       await login(username, password);
     } catch (error) {
-      setLoginError(
-        error instanceof Error ? error.message : 'Unable to sign in right now.',
-      );
+      // Plain words only (AUTH-FR-012); the technical cause goes to the log.
+      console.warn('[login] sign-in failed', error);
+      setLoginError(loginErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }

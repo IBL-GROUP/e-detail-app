@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import NetInfo from '@react-native-community/netinfo';
 
-import axios from '@/config/axios';
+import { postCompressed } from '@/lib/net/compressedPost';
 import {
   discardLocalAttachment,
   isLocalAttachment,
@@ -66,9 +66,7 @@ function isContentRejection(status?: number) {
 async function postProfilesBatch(
   profiles: (DoctorProfileInput & { clientId: string })[],
 ): Promise<BatchProfileResponse> {
-  return axios.post('/doctor-profiles/batch', {
-    profiles,
-  }) as unknown as Promise<BatchProfileResponse>;
+  return postCompressed<BatchProfileResponse>('/doctor-profiles/batch', { profiles });
 }
 
 /**
