@@ -50,7 +50,10 @@ async function serializeInSlices(client: PersistedClient): Promise<string> {
     ...client,
     clientState: { ...client.clientState, queries: '__queries__' },
   });
-  return skeleton.replace(MARK, `[${parts.join(',')}]`);
+  // A function, not a string: a replacement STRING reads $&, $', $` and $$ in
+  // the cached data as patterns and would corrupt the saved file.
+  const list = `[${parts.join(',')}]`;
+  return skeleton.replace(MARK, () => list);
 }
 
 export function createFilePersister(): Persister {

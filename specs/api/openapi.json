@@ -1928,6 +1928,18 @@
         "x-requirements": [
           "SYNC-FR-019"
         ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "query",
+            "required": false,
+            "description": "The rep's team; the version covers only its data. Without it (or not digits) the version covers every team.",
+            "schema": {
+              "type": "string",
+              "pattern": "^d{1,9}$"
+            }
+          }
+        ],
         "security": [
           {
             "bearerAuth": []

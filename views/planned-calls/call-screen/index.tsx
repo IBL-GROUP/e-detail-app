@@ -17,6 +17,7 @@ import { useInfiniteDoctors, useInfinitePlannedDoctors, type DoctorDataRow } fro
 import { useAuth } from '@/providers/AuthProvider';
 import { useLockBack } from '@/hooks/use-lock-back';
 import { enqueueCall } from '@/lib/offline/outbox';
+import { markCallOpen } from '@/lib/offline/callActive';
 import { nearestClinicVicinity } from '@/lib/location/distance';
 import type { CallTrackingInput } from '@/api/calls';
 
@@ -142,6 +143,9 @@ export default function CallScreen({
   // A call in progress is locked: the hardware back button does nothing, so the
   // only way out is forward through End Call (which records the call).
   useLockBack();
+  // While this call is open, the "server data changed" sync waits (SYNC-FR-019),
+  // so it cannot swap this deck or prune its slides mid-call.
+  useEffect(() => markCallOpen(), []);
   const isInstitutionCall = Boolean(institutionType);
   // What gets stored in call_tracking.institution_call_type: 'group' for an
   // institution call, otherwise the chamber/parking mark from the list.

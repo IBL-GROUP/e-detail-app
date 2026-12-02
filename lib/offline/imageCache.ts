@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { readJson, writeJson } from './fileStore';
+import { hasWorkingInternet } from '@/lib/usage/syncNetwork';
 
 /**
  * Downloads slide images to the device so they can be shown offline, and maps
@@ -55,6 +56,15 @@ const PRELOAD_CONCURRENCY = 3;
 
 /** A server answer that will not change on a retry (the file is gone, or not allowed). */
 class PermanentDownloadError extends Error {}
+
+/**
+ * The phone has no internet: the rest of the run stops at once instead of
+ * trying every remaining file 3 times. In 1.0.21 a connection lost early in the
+ * slide phase kept the sync on "Saving slides…" for minutes (≈4 s per file) —
+ * on a first sync behind the full-screen gate. What is left is fetched by the
+ * top-up when the internet comes back (SYNC-FR-010).
+ */
+class OfflineDownloadError extends Error {}
 
 /** A file's size on disk; 0 when it is not there. */
 async function sizeOnDisk(uri: string): Promise<number> {
@@ -111,6 +121,15 @@ async function downloadOne(url: string): Promise<number> {
     // Cut off: on Android what arrived stays in the .part file for next time.
     if (!CAN_RESUME) await dropPart();
     throw error;
+  } finally {
+    // downloadAsync() subscribes a progress listener that only pause/cancel
+    // remove, so every finished download left one behind: hundreds per sync,
+    // each run on every later progress event. Remove it ourselves.
+    try {
+      (task as unknown as { removeSubscription?: () => void }).removeSubscription?.();
+    } catch {
+      // Never let the cleanup fail a download.
+    }
   }
   if (!result) throw new Error('download stopped');
 
@@ -159,7 +178,11 @@ async function downloadWithRetry(url: string): Promise<number> {
     try {
       return await downloadOne(url);
     } catch (error) {
-      if (error instanceof PermanentDownloadError || attempt >= RETRY_DELAYS_MS.length) throw error;
+      if (error instanceof PermanentDownloadError) throw error;
+      // No answer at all (not an HTTP status we threw): is the phone offline?
+      const httpAnswer = /^HTTP \d|resume not supported|incomplete file/.test(String((error as Error)?.message));
+      if (!httpAnswer && !(await hasWorkingInternet())) throw new OfflineDownloadError('offline');
+      if (attempt >= RETRY_DELAYS_MS.length) throw error;
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
     }
   }
@@ -271,7 +294,12 @@ async function downloadMissing(
           }
         }
       } catch (error) {
-        console.warn('[offline] content download failed', url, error);
+        if (error instanceof OfflineDownloadError) {
+          // Offline: stop this run; the top-up fetches the rest when back online.
+          queue.length = 0;
+        } else {
+          console.warn('[offline] content download failed', url, error);
+        }
       } finally {
         done += 1;
         onProgress?.({ total, done });

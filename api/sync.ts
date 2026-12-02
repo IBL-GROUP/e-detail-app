@@ -90,9 +90,9 @@ async function readSyncLines(text: string): Promise<DailySyncResponse> {
  * read. A short timeout: it is asked every time the app comes to the front and
  * must never hold anything up.
  */
-export const getServerSyncVersion = async (): Promise<string | null> => {
+export const getServerSyncVersion = async (teamId: string | number): Promise<string | null> => {
   try {
-    const res = (await axios.get(ApiEndpoints.syncVersion, { timeout: 8000 })) as {
+    const res = (await axios.get(ApiEndpoints.syncVersion, { params: { teamId }, timeout: 8000 })) as {
       version?: unknown;
     };
     return typeof res?.version === 'string' && res.version ? res.version : null;

@@ -21,6 +21,7 @@ import { watchFreezes, type SyncProgress } from '@/lib/offline/syncProgress';
 import { getSyncMeta, todayWorkday } from '@/lib/offline/syncMeta';
 import { contentLogFields, runSync } from '@/lib/offline/runSync';
 import { getServerSyncVersion, measurePhoneSpeed } from '@/api/sync';
+import { isCallOpen } from '@/lib/offline/callActive';
 import { seedPlannedFromBulk } from '@/lib/offline/plannedBulk';
 import { flushUsage, recordUsageEvent } from '@/lib/usage/usageLog';
 import {
@@ -353,13 +354,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (foregroundTick === 0) return;
     if (!isHydrated || !isAuthenticated || !isOnline) return;
     if (!user?.mieId || !user?.teamId || runningRef.current) return;
+    // Mid-call: wait. The next return to the app checks again.
+    if (isCallOpen()) return;
     const now = Date.now();
     if (now - versionCheckedAtRef.current < VERSION_CHECK_GAP_MS) return;
     versionCheckedAtRef.current = now;
+    // The rep's team: the version covers only that team's data.
+    const teamId = user.teamId;
     void (async () => {
-      const [server, meta] = await Promise.all([getServerSyncVersion(), getSyncMeta()]);
+      const [server, meta] = await Promise.all([getServerSyncVersion(teamId), getSyncMeta()]);
       // No answer (offline, an older server): keep what we have.
-      if (!server || server === meta.syncVersion) return;
+      if (!server || server === meta.syncVersion || isCallOpen()) return;
       void syncNow('server_updated');
     })();
   }, [foregroundTick, isHydrated, isAuthenticated, isOnline, user?.mieId, user?.teamId, syncNow]);
