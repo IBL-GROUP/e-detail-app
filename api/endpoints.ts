@@ -7,6 +7,7 @@ export const ApiEndpoints = {
   mieBrands: '/content/mie-brands',
   syncDaily: '/sync/daily',
   syncSpeedtest: '/sync/speedtest',
+  syncVersion: '/sync/version',
 } as const;
 
 export type ApiEndpoints = typeof ApiEndpoints;

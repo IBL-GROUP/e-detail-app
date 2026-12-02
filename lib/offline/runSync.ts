@@ -190,6 +190,7 @@ export async function runSync({
   await setSyncMeta({
     lastSyncedFor: payload.workdayDate,
     lastSyncedAt: new Date().toISOString(),
+    syncVersion: payload.syncVersion ?? null,
   });
   return content;
 }

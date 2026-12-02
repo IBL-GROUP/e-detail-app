@@ -20,7 +20,7 @@ import {
 import { watchFreezes, type SyncProgress } from '@/lib/offline/syncProgress';
 import { getSyncMeta, todayWorkday } from '@/lib/offline/syncMeta';
 import { contentLogFields, runSync } from '@/lib/offline/runSync';
-import { measurePhoneSpeed } from '@/api/sync';
+import { getServerSyncVersion, measurePhoneSpeed } from '@/api/sync';
 import { seedPlannedFromBulk } from '@/lib/offline/plannedBulk';
 import { flushUsage, recordUsageEvent } from '@/lib/usage/usageLog';
 import {
@@ -47,7 +47,8 @@ export type SyncSource =
   | 'status_banner'
   | 'sync_details'
   | 'login_or_open'
-  | 'stale_catchup';
+  | 'stale_catchup'
+  | 'server_updated';
 
 const MANUAL_SOURCES = new Set<SyncSource>([
   'settings_button',
@@ -84,6 +85,8 @@ const SyncContext = createContext<SyncContextValue | undefined>(undefined);
 
 /** Slowest the sync progress counter may update. */
 const PROGRESS_INTERVAL_MS = 250;
+/** At most one server-version check per this long (SYNC-FR-019). */
+const VERSION_CHECK_GAP_MS = 60_000;
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated: isSignedIn, isOfflineSession } = useAuth();
@@ -337,6 +340,29 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       void syncNow('stale_catchup');
     }
   }, [isHydrated, isAuthenticated, isOnline, isStale, status, syncNow]);
+
+  // SYNC-FR-019: the server's data changed. Coming back to the app on the same
+  // day used to keep the morning's data until the app was closed, so a backend
+  // deploy or an admin's content change did not reach a rep who kept it open.
+  // Each time the app comes to the front, one tiny request asks for the
+  // server's data version; when it differs from the version the last sync came
+  // with, the app syncs again in the background (the usual non-blocking
+  // banner). App open itself is left to the login_or_open sync above.
+  const versionCheckedAtRef = useRef(0);
+  useEffect(() => {
+    if (foregroundTick === 0) return;
+    if (!isHydrated || !isAuthenticated || !isOnline) return;
+    if (!user?.mieId || !user?.teamId || runningRef.current) return;
+    const now = Date.now();
+    if (now - versionCheckedAtRef.current < VERSION_CHECK_GAP_MS) return;
+    versionCheckedAtRef.current = now;
+    void (async () => {
+      const [server, meta] = await Promise.all([getServerSyncVersion(), getSyncMeta()]);
+      // No answer (offline, an older server): keep what we have.
+      if (!server || server === meta.syncVersion) return;
+      void syncNow('server_updated');
+    })();
+  }, [foregroundTick, isHydrated, isAuthenticated, isOnline, user?.mieId, user?.teamId, syncNow]);
 
   // SYNC-FR-010: content files the last sync could not save are fetched again,
   // without a full sync. Never while a sync runs (it downloads them itself).

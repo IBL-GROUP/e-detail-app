@@ -1919,6 +1919,47 @@
           }
         }
       }
+    },
+    "/sync/version": {
+      "get": {
+        "operationId": "getSyncVersion",
+        "summary": "The server's data version; the app re-syncs when it differs from the one its last sync kept",
+        "description": "Called by getServerSyncVersion in api/sync.ts each time the app returns to the foreground (at most once a minute). Server rule: e-detailing-be SYNC-FR-019.",
+        "x-requirements": [
+          "SYNC-FR-019"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {

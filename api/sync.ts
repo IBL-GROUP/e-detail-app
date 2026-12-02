@@ -8,6 +8,8 @@ import { inSlices } from '@/lib/offline/slices';
 export interface DailySyncResponse {
   success: boolean;
   workdayDate: string; // server-authoritative workday (YYYY-MM-DD)
+  // The version of this data (SYNC-FR-019); kept and compared with /sync/version.
+  syncVersion?: string | null;
   teamId: number;
   mieId: number;
   doctors: DoctorDataRow[];
@@ -82,6 +84,22 @@ async function readSyncLines(text: string): Promise<DailySyncResponse> {
   if (!day.workdayDate) throw new Error('Sync data incomplete: no day header');
   return day;
 }
+
+/**
+ * The server's current sync version (SYNC-FR-019), or null when it can't be
+ * read. A short timeout: it is asked every time the app comes to the front and
+ * must never hold anything up.
+ */
+export const getServerSyncVersion = async (): Promise<string | null> => {
+  try {
+    const res = (await axios.get(ApiEndpoints.syncVersion, { timeout: 8000 })) as {
+      version?: unknown;
+    };
+    return typeof res?.version === 'string' && res.version ? res.version : null;
+  } catch {
+    return null;
+  }
+};
 
 /** One bundled call that returns everything the rep needs for the day. */
 export const getDailySync = async ({
