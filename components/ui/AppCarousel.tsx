@@ -122,6 +122,12 @@ export function AppCarousel<T>({
     <View style={[styles.container, style]} onLayout={handleLayout} testID={testID}>
       {containerSize.width > 0 && containerSize.height > 0 && (
         <Carousel
+          // Rotating the phone changes the page size, but the library keeps its
+          // old scroll offset (index × OLD width): on slide 4 that offset lands
+          // between pages, outside the mounted window, and the slide shows white
+          // until the next swipe. defaultIndex only counts on mount, so a new
+          // size mounts a fresh carousel already on the current slide.
+          key={`${frameWidth}x${frameHeight}`}
           ref={carouselRef}
           width={frameWidth}
           height={frameHeight}
