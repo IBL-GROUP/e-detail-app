@@ -180,8 +180,8 @@ async function apiLogin(
   } catch (error: any) {
     // No `response` means the request never reached the server (offline /
     // unreachable), as opposed to a real 401/403 from the backend. The caller
-    // turns that into an offline sign-in or the "too slow" message.
-    if (!error?.response) throw friendlyError(LOGIN_MESSAGES.SLOW, { isNetworkError: true });
+    // turns that into an offline sign-in or the weak-network message.
+    if (!error?.response) throw friendlyError(LOGIN_MESSAGES.WEAK_NETWORK, { isNetworkError: true });
     // An answer: in plain words, never the server's technical text (AUTH-FR-012).
     throw loginResponseError(error.response.status, error.response.data?.message);
   }
@@ -443,7 +443,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // an offline sign-in; with a connection still there, say so and let the
         // rep try again — never quietly switch them to offline.
         if (error?.isNetworkError && !(await isDefinitelyOffline())) {
-          throw friendlyError(LOGIN_MESSAGES.SLOW);
+          throw friendlyError(LOGIN_MESSAGES.WEAK_NETWORK);
         }
         throw error;
       }
@@ -469,7 +469,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           void recordUsageEvent('login', offlineSession.user, { mode: 'offline' });
           return;
         }
-        throw friendlyError(LOGIN_MESSAGES.OFFLINE_NO_MATCH);
+        // The phone holds every active login (the mirror), so with it present a
+        // failed check means the ID or password is wrong — say so (user,
+        // 9 Dec 2026). Only a phone that never downloaded it can't check.
+        throw friendlyError(
+          (await getOfflineUsersCount()) > 0 ? LOGIN_MESSAGES.WRONG : LOGIN_MESSAGES.NO_NETWORK,
+        );
       }
       throw error;
     }

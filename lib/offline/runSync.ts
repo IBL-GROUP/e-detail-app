@@ -15,6 +15,8 @@ import {
 import {
   forcingContentKey,
   forcingImageUrls,
+  offlineDeckKey,
+  offlineDeckOfKey,
   normalizeTeamBrands,
   teamBrandImageUrls,
   teamBrandsKey,
@@ -101,7 +103,8 @@ export async function runSync({
   });
   await yieldToUi();
 
-  notifyManager.batch(() => {
+  // No pool when unplanned calls are off (unplanned=none): nothing to seed.
+  if (payload.unplannedDoctors.length > 0) notifyManager.batch(() => {
     // Seed the team's unplanned doctor pool (default, no-search key) so the
     // Unplanned tab works offline too.
     const unplannedPage: DoctorDataResponse = {
@@ -135,34 +138,57 @@ export async function runSync({
 
   await yieldToUi();
 
-  // 2) Seed each doctor's forcing query + collect the image URLs (as the slides
-  //    will request them, so the cached file keys match). Forcing is keyed by
-  //    doctorId (matched server-side against the doctor's specialties).
-  const decks = Object.entries(payload.forcing);
-  await inSlices(
-    decks.length,
-    (i) => {
-      const [doctorId, rows] = decks[i];
-      const response: ForcingContentResponse = {
-        success: true,
-        count: rows.length,
-        teamId,
-        doctorId,
-        data: rows,
-      };
-      // mieId must be in this key, and must match what the call screen asks for:
-      // it is part of the live query key now, so seeding without it would file the
-      // offline deck under a key nothing ever reads — leaving a rep with no slides
-      // the moment they lose signal.
-      queryClient.setQueryData(
-        forcingContentKey(teamId, doctorId, undefined, mieId),
-        response,
-      );
-      imageUrls.push(...forcingImageUrls(response));
-      onProgress?.({ phase: "prepare", done: i + 1, total: decks.length });
-    },
-    (run) => notifyManager.batch(run),
-  );
+  // 2) Save the slide decks + collect their image URLs (as the slides will
+  //    request them, so the cached file keys match).
+  //
+  //    Each specialty's deck is saved ONCE, with a list of which deck each
+  //    doctor plays; the call screen looks a doctor's deck up through it
+  //    (useForcingSlides). One copy per doctor, up to 1,000 of them, was ~116 MB
+  //    and ran the phone out of memory (3 Dec 2026). The per-doctor copies an
+  //    earlier sync left behind are dropped so the saved cache shrinks too.
+  // Never one a screen is showing (a sync can run during a call).
+  queryClient.removeQueries({
+    queryKey: ["forcing-content", teamId],
+    predicate: (query) => query.getObserversCount() === 0,
+  });
+  const toResponse = (doctorId: string, rows: ForcingContentResponse["data"]): ForcingContentResponse => ({
+    success: true,
+    count: rows.length,
+    teamId,
+    doctorId,
+    data: rows,
+  });
+  if (payload.decks) {
+    const decks = Object.entries(payload.decks);
+    const deckOf = payload.deckOf ?? {};
+    await inSlices(
+      decks.length,
+      (i) => {
+        const [specialtyId, rows] = decks[i];
+        queryClient.setQueryData(offlineDeckKey(teamId, specialtyId), rows);
+        imageUrls.push(...forcingImageUrls(toResponse("", rows)));
+        onProgress?.({ phase: "prepare", done: i + 1, total: decks.length });
+      },
+      (run) => notifyManager.batch(run),
+    );
+    // After the decks, so a doctor never points at a deck not yet saved.
+    queryClient.setQueryData(offlineDeckOfKey(teamId, mieId), deckOf);
+  } else {
+    // A server from before decks=specialty: a copy per doctor, as it sends them.
+    const decks = Object.entries(payload.forcing ?? {});
+    await inSlices(
+      decks.length,
+      (i) => {
+        const [doctorId, rows] = decks[i];
+        const response = toResponse(doctorId, rows);
+        // mieId must be in this key, and must match what the call screen asks for.
+        queryClient.setQueryData(forcingContentKey(teamId, doctorId, undefined, mieId), response);
+        imageUrls.push(...forcingImageUrls(response));
+        onProgress?.({ phase: "prepare", done: i + 1, total: decks.length });
+      },
+      (run) => notifyManager.batch(run),
+    );
+  }
 
   // Same again before the long download, and before the final save.
   await yieldToUi();

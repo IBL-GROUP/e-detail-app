@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -9,7 +9,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 import type { PanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Carousel, { type ICarouselInstance } from 'react-native-reanimated-carousel';
+
+/** How long the slides take to fade back in after a rotation. */
+const ROTATE_FADE_MS = 160;
 
 /**
  * Paging is a one-finger swipe. Two fingers are a pinch — never a page turn —
@@ -58,6 +62,10 @@ export function AppCarousel<T>({
   const carouselRef = useRef<ICarouselInstance>(null);
   const syncedIndexRef = useRef(currentIndex);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  // Rotation: 1 normally, 0 for the frames between the new screen size and the
+  // carousel standing on the current slide at that size (see below).
+  const rotateFade = useSharedValue(1);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: rotateFade.value }));
 
   const hasItems = data.length > 0;
   const hasMultipleItems = data.length > 1;
@@ -79,10 +87,15 @@ export function AppCarousel<T>({
       if (previous.width === width && previous.height === height) {
         return previous;
       }
+      // A resize of a carousel already on screen = the phone was rotated. Hide
+      // the slides at once, before React draws them at the new size, so the
+      // in-between frames (old size, or the old offset at the new size) are
+      // never seen.
+      if (previous.width > 0 && previous.height > 0) rotateFade.value = 0;
 
       return { width, height };
     });
-  }, []);
+  }, [rotateFade]);
 
   const handleSnapToItem = useCallback(
     (index: number) => {
@@ -103,6 +116,36 @@ export function AppCarousel<T>({
     carouselRef.current.scrollTo({ index: currentIndex, animated: true });
   }, [currentIndex, hasItems]);
 
+  // Rotating the phone changes the page size. The library rescales its scroll
+  // offset itself, but not always onto a page: on slide 4 it could land between
+  // pages, outside the mounted window, and the slide showed white until the next
+  // swipe. So, before the new size is painted, it is put back on the current
+  // slide with no animation, and then faded in over ROTATE_FADE_MS.
+  //
+  // The carousel stays mounted throughout: rebuilding it on every rotation (the
+  // earlier fix) re-created every slide image, which flickered.
+  const sizeKey = `${frameWidth}x${frameHeight}`;
+  const drawnSizeRef = useRef(sizeKey);
+  useLayoutEffect(() => {
+    if (drawnSizeRef.current === sizeKey) return;
+    drawnSizeRef.current = sizeKey;
+    if (!hasItems) {
+      rotateFade.value = 1;
+      return;
+    }
+    carouselRef.current?.scrollTo({
+      index: syncedIndexRef.current,
+      animated: false,
+    });
+    // One frame for the corrected offset to reach the UI thread, then show.
+    const frame = requestAnimationFrame(() => {
+      rotateFade.value = withTiming(1, { duration: ROTATE_FADE_MS });
+    });
+    // A second size arriving first (rotation can report two) cancels this
+    // fade-in; that size's own pass fades in instead.
+    return () => cancelAnimationFrame(frame);
+  }, [sizeKey, hasItems, rotateFade]);
+
   const requestIndexChange = useCallback(
     (nextIndex: number) => {
       if (nextIndex < 0 || nextIndex >= data.length || nextIndex === currentIndex) {
@@ -121,36 +164,32 @@ export function AppCarousel<T>({
   return (
     <View style={[styles.container, style]} onLayout={handleLayout} testID={testID}>
       {containerSize.width > 0 && containerSize.height > 0 && (
-        <Carousel
-          // Rotating the phone changes the page size, but the library keeps its
-          // old scroll offset (index × OLD width): on slide 4 that offset lands
-          // between pages, outside the mounted window, and the slide shows white
-          // until the next swipe. defaultIndex only counts on mount, so a new
-          // size mounts a fresh carousel already on the current slide.
-          key={`${frameWidth}x${frameHeight}`}
-          ref={carouselRef}
-          width={frameWidth}
-          height={frameHeight}
-          data={data}
-          loop={false}
-          enabled={canSwipe}
-          onConfigurePanGesture={configurePanGesture}
-          pagingEnabled
-          // Only the slide on screen and one either side are mounted (the
-          // neighbours peek in at the edges). Left at the library default,
-          // EVERY slide mounted at once, and a call opened by decoding its whole
-          // deck in the same second — several hundred MB on a 12-slide deck,
-          // enough for Android to close the app on a low-memory phone. With
-          // loop off, the library mounts [index - (n-1), index + (n-1)].
-          windowSize={2}
-          overscrollEnabled={false}
-          scrollAnimationDuration={280}
-          defaultIndex={currentIndex}
-          onSnapToItem={handleSnapToItem}
-          renderItem={({ item, index }) => (
-            <View style={[styles.slideFrame, slideStyle]}>{renderItem({ item, index })}</View>
-          )}
-        />
+        <Animated.View style={[styles.fadeFrame, fadeStyle]}>
+          <Carousel
+            ref={carouselRef}
+            width={frameWidth}
+            height={frameHeight}
+            data={data}
+            loop={false}
+            enabled={canSwipe}
+            onConfigurePanGesture={configurePanGesture}
+            pagingEnabled
+            // Only the slide on screen and one either side are mounted (the
+            // neighbours peek in at the edges). Left at the library default,
+            // EVERY slide mounted at once, and a call opened by decoding its whole
+            // deck in the same second — several hundred MB on a 12-slide deck,
+            // enough for Android to close the app on a low-memory phone. With
+            // loop off, the library mounts [index - (n-1), index + (n-1)].
+            windowSize={2}
+            overscrollEnabled={false}
+            scrollAnimationDuration={280}
+            defaultIndex={currentIndex}
+            onSnapToItem={handleSnapToItem}
+            renderItem={({ item, index }) => (
+              <View style={[styles.slideFrame, slideStyle]}>{renderItem({ item, index })}</View>
+            )}
+          />
+        </Animated.View>
       )}
 
       {showArrows && hasMultipleItems ? (
@@ -194,6 +233,10 @@ const styles = StyleSheet.create({
   },
   slideFrame: {
     flex: 1,
+  },
+  fadeFrame: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   arrow: {
     position: 'absolute',

@@ -2165,9 +2165,6 @@
             "type": "string",
             "description": "bcrypt hash, verified on device"
           },
-          "accountLocked": {
-            "type": "boolean"
-          },
           "teamId": {
             "oneOf": [
               {

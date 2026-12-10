@@ -18,8 +18,8 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 - Requirements: 204
 - Deprecated: 1
-- Implemented: 181
-- Unconfirmed: 22
+- Implemented: 182
+- Unconfirmed: 21
 - With any verification (test or test case): 204
 - With an automated test: 9
 
@@ -45,7 +45,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | AUTH-API-002 | Implemented | The API base URL is EXPO_PUBLIC_API_BASE_URL for deployed builds. In development it is de… | [auth.md](../domains/auth.md) | `config/api-base-url.ts` | AUTH-TC-001 |
 | AUTH-BR-001 | Unconfirmed | Password change form rules, in order: current password required ("Enter your current pass… | [auth.md](../domains/auth.md) | `app/(tabs)/settings.tsx` | AUTH-TC-009 |
 | AUTH-BR-002 | Implemented | Only users resolving to an MIE (mieId) and a team (teamId) may use the app; the role show… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-002 |
-| AUTH-BR-003 | Unconfirmed | A mirror record with accountLocked = true cannot sign in offline. Identifiers match case-… | [auth.md](../domains/auth.md) | `lib/offline/offlineUsers.ts` | AUTH-TC-003 |
+| AUTH-BR-003 | Implemented | Offline sign-in matches the mirror case-insensitively on user name or email. Accounts are… | [auth.md](../domains/auth.md) | `lib/offline/offlineUsers.ts` | AUTH-TC-003 |
 | AUTH-BR-004 | Unconfirmed | Token lifetime is set by the server (the JWT exp claim). Code comments say the token expi… | [auth.md](../domains/auth.md) | `lib/auth/tokenStore.ts` | AUTH-TC-006 |
 | AUTH-DATA-001 | Implemented | AuthUser = {userId, username, name, email?, role:'rep', team?, mieId (string, tso_staff.t… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-001 |
 | AUTH-DATA-002 | Implemented | Storage. Session: documentDirectory/e-detail-app-session.json (web: localStorage e_detail… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `lib/offline/offlineAuth.ts`, `lib/offline/offlineUsers.ts`, `lib/auth/pendingPasswordChange.ts` | AUTH-TC-008 |
@@ -60,7 +60,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | AUTH-FR-009 | Implemented | Online password change calls POST /auth/change-password with {userId, username, currentPa… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `app/(tabs)/settings.tsx` | AUTH-TC-009 |
 | AUTH-FR-010 | Implemented | Offline password change works as follows. The current password is checked against the on-… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `lib/auth/pendingPasswordChange.ts` | AUTH-TC-010 |
 | AUTH-FR-011 | Implemented | While an offline change is queued, signing in online with the new password retries with t… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-010 |
-| AUTH-FR-012 | Implemented | A failed sign-in shows a plain-words message, never a technical one (user, 2 Dec 2026). E… | [auth.md](../domains/auth.md) | `lib/auth/loginMessages.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-011 |
+| AUTH-FR-012 | Implemented | A failed sign-in shows a plain-words message, never a technical one (user, 2 and 9 Dec 20… | [auth.md](../domains/auth.md) | `lib/auth/loginMessages.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-011 |
 | AUTH-SEC-001 | Implemented | Plaintext passwords are never written to plain app storage. The one exception is a queued… | [auth.md](../domains/auth.md) | `lib/auth/pendingPasswordChange.ts`, `lib/offline/offlineAuth.ts` | AUTH-TC-010 |
 | AUTH-SEC-002 | Implemented | The offline placeholder token is never sent to the API. | [auth.md](../domains/auth.md) | `config/axios.ts`, `lib/auth/tokenStore.ts` | AUTH-TC-005 |
 | AUTH-SEC-003 | Implemented | Credentials typed for an offline sign-in are held in memory only, and are cleared on upgr… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-005 |
@@ -91,7 +91,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | CALL-FR-006 | Implemented | ARRIVED captures the rep's GPS position and address. START and CANCEL are enabled only on… | [calls.md](../domains/calls.md) | `lib/location/useArrival.ts`, `lib/location/captureArrival.ts`, `views/planned-calls/doctor-detail/ArrivedButton.tsx` | CALL-TC-003, CALL-TC-004 |
 | CALL-FR-007 | Implemented | Leaving doctor detail (or the Group panel) after ARRIVED without starting or cancelling r… | [calls.md](../domains/calls.md) | `views/planned-calls/recordCancelledCall.ts`, `lib/location/useArrival.ts` | CALL-TC-005 |
 | CALL-FR-008 | Implemented | A call can start only when its deck is on the device. The deck is forcing content for the… | [calls.md](../domains/calls.md) | `views/planned-calls/usePreloadCallDeck.ts`, `api/content.ts` | CALL-TC-006 |
-| CALL-FR-009 | Implemented | The call screen shows the deck. The rep swipes or taps dots; the screen shows "Slide X/Y"… | [calls.md](../domains/calls.md) | `views/planned-calls/call-screen/index.tsx`, `views/planned-calls/call-screen/SlideViewer.tsx`, `views/planned-calls/call-screen/SlideCard.tsx`, `hooks/use-lock-back.ts` | CALL-TC-007 |
+| CALL-FR-009 | Implemented | The call screen shows the deck. The rep swipes or taps dots; the screen shows "Slide X/Y"… | [calls.md](../domains/calls.md) | `views/planned-calls/call-screen/index.tsx`, `views/planned-calls/call-screen/SlideViewer.tsx`, `views/planned-calls/call-screen/SlideCard.tsx`, `hooks/use-lock-back.ts`, `components/ui/AppCarousel.tsx` | CALL-TC-007 |
 | CALL-FR-010 | Implemented | Close opens the Call Summary. It shows duration and slides viewed/total, then: joint call… | [calls.md](../domains/calls.md) | `views/planned-calls/call-screen/CallSummaryModal.tsx` | CALL-TC-007, CALL-TC-008 |
 | CALL-FR-011 | Implemented | Submit records the call as completed and opens the Call Report. The report shows duration… | [calls.md](../domains/calls.md) | `views/planned-calls/call-screen/index.tsx`, `views/planned-calls/call-analytics/index.tsx`, `views/planned-calls/call-analytics/MonthlyCallSummary.tsx` | CALL-TC-007 |
 | CALL-FR-012 | Implemented | Cancel Call asks for a reason; "Other" requires a note. It records a cancelled call and r… | [calls.md](../domains/calls.md) | `views/planned-calls/doctor-detail/CancelCallModal.tsx`, `views/planned-calls/recordCancelledCall.ts` | CALL-TC-009 |

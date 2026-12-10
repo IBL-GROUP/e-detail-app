@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import axios from '@/config/axios';
 import { ApiEndpoints } from '@/api/endpoints';
 import { API_BASE_URL } from '@/config/api-base-url';
@@ -252,6 +252,33 @@ export const forcingContentKey = (
     mieId ?? 'no-mie',
   ] as const;
 
+/**
+ * The offline slide decks from the daily sync: each specialty's deck once, and
+ * which deck each doctor plays. A copy per doctor used to be saved instead,
+ * and with 1,000 doctors that ran the phone out of memory.
+ */
+export const offlineDeckKey = (teamId?: number, specialtyId?: string) =>
+  ['offline-deck', teamId ?? 'no-team', specialtyId ?? 'no-specialty'] as const;
+export const offlineDeckOfKey = (teamId?: number, mieId?: string) =>
+  ['offline-deck-of', teamId ?? 'no-team', mieId ?? 'no-mie'] as const;
+
+/** A doctor's deck as the sync left it on the phone, or undefined when it has none. */
+function offlineDeck(
+  client: QueryClient,
+  { teamId, doctorId, specialtyId, mieId }: ForcingContentParams,
+): { response: ForcingContentResponse; at: number } | undefined {
+  const deckOf = client.getQueryData<Record<string, string>>(offlineDeckOfKey(teamId, mieId));
+  const specialty = (doctorId ? deckOf?.[String(doctorId)] : undefined) ?? (specialtyId != null ? String(specialtyId) : undefined);
+  if (!specialty) return undefined;
+  const key = offlineDeckKey(teamId, specialty);
+  const rows = client.getQueryData<ForcingContentRow[]>(key);
+  if (!rows) return undefined;
+  return {
+    response: { success: true, count: rows.length, teamId, doctorId, data: rows } as ForcingContentResponse,
+    at: client.getQueryState(key)?.dataUpdatedAt ?? 0,
+  };
+}
+
 export const getForcingContent = async ({
   teamId,
   doctorId,
@@ -341,9 +368,15 @@ export const useForcingSlides = ({
   specialtyId,
   mieId,
 }: ForcingContentParams) => {
+  const client = useQueryClient();
+  const params = { teamId, doctorId, specialtyId, mieId };
   return useQuery({
     queryKey: forcingContentKey(teamId, doctorId, specialtyId, mieId),
-    queryFn: () => getForcingContent({ teamId, doctorId, specialtyId, mieId }),
+    queryFn: () => getForcingContent(params),
+    // Offline (or until the live deck arrives): the deck the daily sync saved,
+    // dated when it was synced so it is refreshed online like any cached deck.
+    initialData: () => offlineDeck(client, params)?.response,
+    initialDataUpdatedAt: () => offlineDeck(client, params)?.at,
     enabled: Boolean(teamId && (doctorId || specialtyId)),
     staleTime: 5 * 60 * 1000,
     select: (response): DoctorCallSlide[] =>

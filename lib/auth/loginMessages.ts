@@ -7,16 +7,13 @@
 export const LOGIN_MESSAGES = {
   MISSING: 'Please enter your ID and password.',
   WRONG: 'Your ID or password is not correct. Please check them and try again.',
-  LOCKED: 'Your account is locked. Please contact your manager or the IT team to unlock it.',
   NOT_FIELD_REP:
-    'This ID is not set up for the e-Detailing app yet. Please contact your manager or the IT team.',
-  SERVER: 'We could not sign you in right now because of a problem on our side. Please try again in a few minutes.',
-  BLOCKED:
-    'Your mobile network stopped the sign-in. Please switch between Wi-Fi and mobile data, then try again.',
-  SLOW: 'Your internet is too slow to sign in right now. Please check your signal and try again.',
-  OFFLINE_NO_MATCH:
-    'You are offline, and this ID and password could not be checked on this phone. Please check them, or connect to the internet and try again.',
-  SOMETHING_WRONG: 'Something went wrong while signing you in. Please try again.',
+    'ID not found. Please contact your manager or the IT team.',
+  SERVER: 'We could not sign you in right now. Please try again in a few minutes.',
+  WEAK_NETWORK:
+    'Your internet connection is weak. Please move to a place with better signal, or switch between Wi-Fi and mobile data, then try again.',
+  NO_NETWORK: 'No internet connection. Please turn on mobile data or Wi-Fi and try again.',
+  SOMETHING_WRONG: 'Something went wrong. Please try again.',
 } as const;
 
 export type FriendlyError = Error & { friendly: true; isNetworkError?: boolean };
@@ -34,20 +31,22 @@ export function loginErrorMessage(error: unknown): string {
 }
 
 /**
- * The friendly error for a `POST /auth/login` that got an HTTP answer. The
- * server's own words are used only for the timed lock, which already reads
- * plainly ("Too many failed sign-in attempts. Try again in 5 minutes.").
+ * The friendly error for a `POST /auth/login` that got an HTTP answer.
+ *
+ * Our server always answers with its own JSON message. An answer without one
+ * came from between the phone and the server — on a weak signal the mobile
+ * network's proxy refuses the request itself (often a 403 or 410) — so it is a
+ * network problem. Accounts are never locked (user, 9 Dec 2026), so no
+ * message here ever says "locked".
  */
 export function loginResponseError(status: number | undefined, serverMessage: unknown): FriendlyError {
-  const text = typeof serverMessage === 'string' ? serverMessage : '';
+  const fromOurServer = typeof serverMessage === 'string' && serverMessage.trim() !== '';
+  // 5xx with no message of ours: our gateway answering for a backend that is
+  // down — our side, not the rep's signal.
+  if (!fromOurServer) {
+    return friendlyError(status != null && status >= 500 ? LOGIN_MESSAGES.SERVER : LOGIN_MESSAGES.WEAK_NETWORK);
+  }
   if (status === 400) return friendlyError(LOGIN_MESSAGES.MISSING);
   if (status === 401) return friendlyError(LOGIN_MESSAGES.WRONG);
-  if (status === 403) {
-    if (/too many failed sign-in attempts/i.test(text)) return friendlyError(text);
-    return friendlyError(LOGIN_MESSAGES.LOCKED);
-  }
-  if (status != null && status >= 500) return friendlyError(LOGIN_MESSAGES.SERVER);
-  // Any other status (e.g. 410) with no message of ours: something between the
-  // phone and the server answered, typically a mobile network's proxy.
-  return friendlyError(text ? LOGIN_MESSAGES.SERVER : LOGIN_MESSAGES.BLOCKED);
+  return friendlyError(LOGIN_MESSAGES.SERVER);
 }

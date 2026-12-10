@@ -350,6 +350,9 @@ export function SlideCard({ slide, isActive = true, onZoomChange }: SlideCardPro
               source={imageSource}
               style={styles.image}
               contentFit="cover"
+              // Kept in memory like the hero image (ZoomableImage): a rotation
+              // resizes the view, and a disk reload then would flash.
+              cachePolicy="memory-disk"
               onError={onImageError}
             />
           )

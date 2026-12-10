@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import { AppState, Platform } from 'react-native';
 
-import { flushUsageToDisk, recordUsageEvent, type UsageUser } from '@/lib/usage/usageLog';
+import { flushUsage, flushUsageToDisk, recordUsageEvent, type UsageUser } from '@/lib/usage/usageLog';
 
 /**
  * Crash reports, carried to the server by the usage log as "crash" events and
@@ -108,6 +108,10 @@ async function fileWaiting(fallback: UsageUser | null): Promise<void> {
     await recordUsageEvent('crash', report.user ?? fallback, report.fields);
   }
   await flushUsageToDisk();
+  // Sent now, not at the next timed upload: whatever ended the last run may
+  // end this one within seconds too (a sync that runs out of memory starts
+  // again on open), and then the report never leaves the phone (3 Dec 2026).
+  void flushUsage();
 }
 
 /** Reads what the previous run left behind, then starts this run's marker. */

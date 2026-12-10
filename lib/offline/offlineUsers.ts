@@ -18,7 +18,6 @@ export interface OfflineUserRecord {
   email?: string;
   displayName?: string;
   passwordHash: string;
-  accountLocked?: boolean;
   teamId?: number | string | null;
   teamName?: string | null;
   mieId?: number | string | null;
@@ -82,7 +81,8 @@ export async function verifyOfflineUser(
       u.username?.trim().toLowerCase() === needle ||
       (u.email ?? '').trim().toLowerCase() === needle,
   );
-  if (!match || match.accountLocked || !match.passwordHash) return null;
+  // No lock check: accounts are never locked (9 Dec 2026).
+  if (!match || !match.passwordHash) return null;
 
   try {
     const ok = bcrypt.compareSync(String(password), String(match.passwordHash));

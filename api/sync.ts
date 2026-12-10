@@ -19,8 +19,12 @@ export interface DailySyncResponse {
   teamSkus: string[];
   // The team's brands + their SKUs, for the Content Viewing screen.
   teamBrands: TeamBrand[];
-  // Forcing rows keyed by doctorId (matched server-side to the doctor's specialties).
-  forcing: Record<string, ForcingContentRow[]>;
+  // Each specialty's slide deck, once, and which deck each doctor plays
+  // (doctorId → specialty id). Asked for with decks=specialty.
+  decks?: Record<string, ForcingContentRow[]>;
+  deckOf?: Record<string, string>;
+  // A server from before decks=specialty: every doctor's own copy of the deck.
+  forcing?: Record<string, ForcingContentRow[]>;
   imageUrls: string[];
 }
 
@@ -67,11 +71,12 @@ const headerNumber = (value: unknown) => {
  */
 async function readSyncLines(text: string): Promise<DailySyncResponse> {
   const lines = text.split('\n');
-  const day = { forcing: {}, doctors: [], unplannedDoctors: [] } as unknown as DailySyncResponse;
+  const day = { doctors: [], unplannedDoctors: [] } as unknown as DailySyncResponse;
   await inSlices(lines.length, (i) => {
     if (!lines[i]) return;
     const line = JSON.parse(lines[i]) as { t: string; id?: string; rows?: unknown[] } & Record<string, unknown>;
-    if (line.t === 'deck') day.forcing[String(line.id)] = (line.rows ?? []) as ForcingContentRow[];
+    if (line.t === 'sdeck') (day.decks ??= {})[String(line.id)] = (line.rows ?? []) as ForcingContentRow[];
+    else if (line.t === 'deck') (day.forcing ??= {})[String(line.id)] = (line.rows ?? []) as ForcingContentRow[];
     else if (line.t === 'doctors') day.doctors.push(...((line.rows ?? []) as DoctorDataRow[]));
     else if (line.t === 'unplanned') day.unplannedDoctors.push(...((line.rows ?? []) as DoctorDataRow[]));
     else if (line.t === 'day') {
@@ -152,7 +157,12 @@ export const getDailySync = async ({
   try {
     answer = (await axios.get(ApiEndpoints.syncDaily, {
       // Lines: read a little at a time below, never in one freezing block.
-      params: { teamId, mieId, format: 'lines' },
+      // decks=specialty: each slide deck once, not one copy per doctor. One copy
+      // per doctor came to ~116 MB on sandbox and the phone ran out of memory
+      // reading it (3 Dec 2026).
+      // unplanned=none: no unplanned calls for now (the tab is hidden), so the
+      // team's doctor pool and its decks are not downloaded.
+      params: { teamId, mieId, format: 'lines', decks: 'specialty', unplanned: 'none' },
       timeout: MAX_MS,
       signal: controller.signal,
       onDownloadProgress: (event) => {
