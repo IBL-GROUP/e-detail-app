@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -9,11 +9,16 @@ import {
   type ViewStyle,
 } from 'react-native';
 import type { PanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Carousel, { type ICarouselInstance } from 'react-native-reanimated-carousel';
 
-/** How long the slides take to fade back in after a rotation. */
-const ROTATE_FADE_MS = 160;
+/**
+ * How long the carousel stays hidden behind its backdrop after a rotation.
+ * The library needs a few frames (layout, then its own offset rescale on the
+ * UI thread, then a re-render) to stand on the current item at the new size;
+ * this is comfortably more than that on a slow phone, and invisible, because
+ * the backdrop shows the same item meanwhile.
+ */
+const ROTATE_SETTLE_MS = 220;
 
 /**
  * Paging is a one-finger swipe. Two fingers are a pinch — never a page turn —
@@ -35,6 +40,15 @@ interface AppCarouselProps<T> {
   currentIndex: number;
   onIndexChange: (index: number) => void;
   renderItem: (info: AppCarouselRenderInfo<T>) => React.ReactElement;
+  /**
+   * A still copy of the current item, drawn BEHIND the carousel and laid out
+   * by plain flex — so it is already the right size in the very first frame
+   * after a rotation, before JavaScript has even heard about the new size.
+   * While the carousel catches up it is hidden and this is what shows, so a
+   * rotation never flashes white or shows the wrong item. Only for opaque
+   * items that fill their frame: it would show through transparent ones.
+   */
+  renderBackdrop?: (info: AppCarouselRenderInfo<T>) => React.ReactElement | null;
   style?: StyleProp<ViewStyle>;
   slideStyle?: StyleProp<ViewStyle>;
   widthRatio?: number;
@@ -50,6 +64,7 @@ export function AppCarousel<T>({
   currentIndex,
   onIndexChange,
   renderItem,
+  renderBackdrop,
   style,
   slideStyle,
   widthRatio = 0.8,
@@ -62,10 +77,10 @@ export function AppCarousel<T>({
   const carouselRef = useRef<ICarouselInstance>(null);
   const syncedIndexRef = useRef(currentIndex);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
-  // Rotation: 1 normally, 0 for the frames between the new screen size and the
-  // carousel standing on the current slide at that size (see below).
-  const rotateFade = useSharedValue(1);
-  const fadeStyle = useAnimatedStyle(() => ({ opacity: rotateFade.value }));
+  const containerSizeRef = useRef(containerSize);
+  // True for ROTATE_SETTLE_MS after a rotation: the carousel is hidden and the
+  // backdrop (the same item, already at the new size) shows instead.
+  const [settling, setSettling] = useState(false);
 
   const hasItems = data.length > 0;
   const hasMultipleItems = data.length > 1;
@@ -80,22 +95,22 @@ export function AppCarousel<T>({
     [containerSize.height, heightRatio]
   );
 
-  const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
+  const handleLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const { width, height } = event.nativeEvent.layout;
+      const previous = containerSizeRef.current;
+      if (previous.width === width && previous.height === height) return;
+      containerSizeRef.current = { width, height };
 
-    setContainerSize((previous) => {
-      if (previous.width === width && previous.height === height) {
-        return previous;
-      }
-      // A resize of a carousel already on screen = the phone was rotated. Hide
-      // the slides at once, before React draws them at the new size, so the
-      // in-between frames (old size, or the old offset at the new size) are
-      // never seen.
-      if (previous.width > 0 && previous.height > 0) rotateFade.value = 0;
-
-      return { width, height };
-    });
-  }, [rotateFade]);
+      // A resize of a carousel already on screen = the phone was rotated. Both
+      // updates land in ONE React commit, so the carousel is never drawn at the
+      // new size before it is hidden: the frames where its pages are still at
+      // the old offset (the flicker) are covered by the backdrop.
+      if (renderBackdrop && previous.width > 0 && previous.height > 0) setSettling(true);
+      setContainerSize({ width, height });
+    },
+    [renderBackdrop]
+  );
 
   const handleSnapToItem = useCallback(
     (index: number) => {
@@ -117,34 +132,23 @@ export function AppCarousel<T>({
   }, [currentIndex, hasItems]);
 
   // Rotating the phone changes the page size. The library rescales its scroll
-  // offset itself, but not always onto a page: on slide 4 it could land between
-  // pages, outside the mounted window, and the slide showed white until the next
-  // swipe. So, before the new size is painted, it is put back on the current
-  // slide with no animation, and then faded in over ROTATE_FADE_MS.
+  // offset itself, a few frames later (an effect, then a UI-thread reaction,
+  // then a re-render); until then its pages sit at the old offset. It also
+  // chose which pages to mount using the OLD width, which left the current
+  // slide unmounted and white — fixed in the library itself
+  // (patches/react-native-reanimated-carousel).
   //
-  // The carousel stays mounted throughout: rebuilding it on every rotation (the
-  // earlier fix) re-created every slide image, which flickered.
+  // The carousel stays mounted throughout: rebuilding it on every rotation (an
+  // earlier fix) re-created every slide image, which flickered. And it is not
+  // faded out to white either (the fix after that): it hides behind the
+  // backdrop, which already shows the same slide at the new size. A second
+  // size arriving first (rotation can report two) restarts the wait.
   const sizeKey = `${frameWidth}x${frameHeight}`;
-  const drawnSizeRef = useRef(sizeKey);
-  useLayoutEffect(() => {
-    if (drawnSizeRef.current === sizeKey) return;
-    drawnSizeRef.current = sizeKey;
-    if (!hasItems) {
-      rotateFade.value = 1;
-      return;
-    }
-    carouselRef.current?.scrollTo({
-      index: syncedIndexRef.current,
-      animated: false,
-    });
-    // One frame for the corrected offset to reach the UI thread, then show.
-    const frame = requestAnimationFrame(() => {
-      rotateFade.value = withTiming(1, { duration: ROTATE_FADE_MS });
-    });
-    // A second size arriving first (rotation can report two) cancels this
-    // fade-in; that size's own pass fades in instead.
-    return () => cancelAnimationFrame(frame);
-  }, [sizeKey, hasItems, rotateFade]);
+  useEffect(() => {
+    if (!settling) return;
+    const timer = setTimeout(() => setSettling(false), ROTATE_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settling, sizeKey]);
 
   const requestIndexChange = useCallback(
     (nextIndex: number) => {
@@ -163,8 +167,22 @@ export function AppCarousel<T>({
 
   return (
     <View style={[styles.container, style]} onLayout={handleLayout} testID={testID}>
+      {renderBackdrop ? (
+        // Percentages, not frameWidth/frameHeight: those come from JavaScript
+        // and are a step behind on a rotation; this is laid out natively.
+        <View
+          pointerEvents="none"
+          style={[
+            styles.backdrop,
+            { width: `${widthRatio * 100}%`, height: `${heightRatio * 100}%` },
+          ]}
+        >
+          {renderBackdrop({ item: data[currentIndex], index: currentIndex })}
+        </View>
+      ) : null}
+
       {containerSize.width > 0 && containerSize.height > 0 && (
-        <Animated.View style={[styles.fadeFrame, fadeStyle]}>
+        <View style={[styles.carouselFrame, settling && styles.hidden]}>
           <Carousel
             ref={carouselRef}
             width={frameWidth}
@@ -189,7 +207,7 @@ export function AppCarousel<T>({
               <View style={[styles.slideFrame, slideStyle]}>{renderItem({ item, index })}</View>
             )}
           />
-        </Animated.View>
+        </View>
       )}
 
       {showArrows && hasMultipleItems ? (
@@ -234,9 +252,15 @@ const styles = StyleSheet.create({
   slideFrame: {
     flex: 1,
   },
-  fadeFrame: {
+  carouselFrame: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backdrop: {
+    position: 'absolute',
+  },
+  hidden: {
+    opacity: 0,
   },
   arrow: {
     position: 'absolute',

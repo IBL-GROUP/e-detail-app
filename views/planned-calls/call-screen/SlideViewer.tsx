@@ -1,8 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AppCarousel } from '@/components/ui/AppCarousel';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Slide, SlideCard } from './SlideCard';
+import { Slide, SlideCard, SlideStill } from './SlideCard';
+
+/** Clear at the top, dark enough at the bottom for white text on a white slide. */
+const BOTTOM_SHADE = ['rgba(2,6,23,0)', 'rgba(2,6,23,0.28)', 'rgba(2,6,23,0.62)'] as const;
 
 interface SlideViewerProps {
   slides: Slide[];
@@ -164,6 +168,9 @@ export function SlideViewer({
         // around a magnified figure must not flick to the next slide in front of
         // the doctor. It comes straight back when they zoom out.
         enabled={!isZoomed}
+        // The current slide, still, behind the carousel: what shows for the
+        // moment a rotation takes the carousel to catch up (AppCarousel).
+        renderBackdrop={({ item }) => <SlideStill slide={item} />}
         renderItem={({ item, index }) => (
           <SlideCard
             slide={item}
@@ -171,6 +178,17 @@ export function SlideViewer({
             onZoomChange={setIsZoomed}
           />
         )}
+      />
+
+      {/* One shade pinned to the bottom of the screen, behind the slide name,
+          counter, dots and Close, so white text reads on any slide. It sits
+          outside the carousel: it never slides with a swipe and is laid out
+          natively, so a rotation can't leave it at the old size. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={BOTTOM_SHADE}
+        locations={[0, 0.45, 1]}
+        style={styles.bottomShade}
       />
 
       <View style={styles.bottomOverlay}>
@@ -223,6 +241,15 @@ const styles = StyleSheet.create({
   slideWrapper: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+  },
+  bottomShade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 170,
+    zIndex: 15,
+    elevation: 15,
   },
   bottomOverlay: {
     position: 'absolute',

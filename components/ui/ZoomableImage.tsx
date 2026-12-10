@@ -266,6 +266,13 @@ export function ZoomableImage({
             style={styles.fill}
             contentFit={contentFit}
             cachePolicy="memory-disk"
+            // Decoded once at full size. With downscaling on (the default),
+            // Android expo-image throws the picture away and decodes it again
+            // whenever the view changes size — every rotation — and the slide
+            // flashed while it did. Slides are about 1754x1241 / 1500x2200, so
+            // full size costs little over a phone-sized copy, and a pinch-zoom
+            // is sharp instead of blown up from the smaller copy.
+            allowDownscaling={false}
             onError={onError}
           />
         </Animated.View>
