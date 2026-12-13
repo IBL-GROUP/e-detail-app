@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -14,7 +13,6 @@ import {
   type DoctorProfileDraft,
 } from '@/lib/offline/doctorProfileDrafts';
 import {
-  addHospitalNow,
   lookupPmdc,
   type SaveProfileResult,
   useDoctorProfileMaster,
@@ -33,6 +31,7 @@ import {
   FormStepper,
   HospitalField,
   LocationCard,
+  OpdTimingField,
   PairedColumns,
   ReadOnlyValue,
   RecordBanner,
@@ -55,7 +54,6 @@ import {
   FIELD_HELP,
   GENDERS,
   INTERACTION_STYLES,
-  OPD_TIMINGS,
   OTHER_HOSPITAL,
   PHARMACY_OWNERSHIP,
   PRACTICE_LOCATION_OPTIONS,
@@ -163,20 +161,7 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
   const savedRef = useRef(false);
 
   const masterQuery = useDoctorProfileMaster();
-  const queryClient = useQueryClient();
 
-  /** True when the master list already has this hospital for this city. */
-  const isMasterHospital = (cityName: string, hospitalName: string) => {
-    const city = (masterQuery.data?.cities ?? []).find(
-      (entry) => entry.name.toLowerCase() === cityName.trim().toLowerCase(),
-    );
-    if (!city) return false;
-    return (masterQuery.data?.hospitals ?? []).some(
-      (hospital) =>
-        hospital.cityId === city.id &&
-        hospital.name.trim().toLowerCase() === hospitalName.trim().toLowerCase(),
-    );
-  };
   const save = useSaveDoctorProfile(userId, mieId);
 
   const current = STEPS[step];
@@ -190,9 +175,8 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
   }, [masterQuery.data?.cities]);
 
   /**
-   * DINFO-FR-015: the city's hospitals from the master list, sorted, then
-   * "Other" last. A name typed into an older draft (before typing was removed)
-   * is kept in the list so that location's choice still shows.
+   * The city's hospitals from the master list, sorted, then "Other" last. A
+   * name the rep typed under Other is not added here: it shows in the Other box.
    */
   const hospitalsFor = (cityName: string) => {
     const lower = cityName.trim().toLowerCase();
@@ -205,13 +189,9 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
           .filter((hospital) => hospital.cityId === city.id)
           .map((hospital) => hospital.name)
       : [];
-    const added = sites
-      .filter((site) => site.city.trim().toLowerCase() === lower)
-      .map((site) => site.hospital.trim())
-      .filter(Boolean);
     const isOther = (name: string) => name.trim().toLowerCase() === OTHER_HOSPITAL.toLowerCase();
     const merged: string[] = [];
-    for (const name of [...names, ...added]) {
+    for (const name of names) {
       if (isOther(name)) continue;
       if (!merged.some((entry) => entry.toLowerCase() === name.toLowerCase())) merged.push(name);
     }
@@ -715,15 +695,7 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
         <HospitalField
           hospitals={hospitalsFor(site.city)}
           value={site.hospital}
-          onChange={(next) => {
-            updateSite(index, { hospital: next });
-            // DINFO-FR-015: "Other" is added to the city's hospitals only when
-            // the city has none yet, so it is never duplicated (DOC-FR-017).
-            // Offline, the server adds it when the profile uploads (DOC-BR-012).
-            if (next === OTHER_HOSPITAL && site.city && !isMasterHospital(site.city, next)) {
-              void addHospitalNow(queryClient, site.city, next);
-            }
-          }}
+          onChange={(next) => updateSite(index, { hospital: next })}
           city={site.city}
           title={sheetTitle('Hospital')}
           invalid={Boolean(err(key('hospital')))}
@@ -772,14 +744,11 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
         />
       </Field>,
       <Field key="opdTiming" name={key('opdTiming')} label="OPD Timing" required error={err(key('opdTiming'))}>
-        <SelectField
-          options={OPD_TIMINGS}
+        <OpdTimingField
           value={site.opdTiming}
           onChange={(next) => updateSite(index, { opdTiming: next })}
-          placeholder="Select an option"
           title={sheetTitle('OPD Timing')}
           invalid={Boolean(err(key('opdTiming')))}
-          searchable={false}
         />
       </Field>,
       <Field

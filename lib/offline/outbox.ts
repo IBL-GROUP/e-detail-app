@@ -130,11 +130,29 @@ export async function getQueuedCallIds(): Promise<Set<string>> {
  */
 export async function enqueueCall(payload: CallTrackingInput): Promise<string> {
   const clientId = Crypto.randomUUID();
-  await dbInsert(clientId, JSON.stringify(payload), new Date().toISOString());
+  let queued = true;
+  try {
+    await dbInsert(clientId, JSON.stringify(payload), new Date().toISOString());
+  } catch (error) {
+    // The device had no room to queue it (the browser's storage is full).
+    // Send it straight away instead, so the call is not lost.
+    queued = false;
+    console.warn('[outbox] could not queue call, sending it directly', error);
+  }
   // Also record it in the durable ledger: the outbox row disappears on upload,
   // but the screens still have to report this call for the rest of the month.
   await recordLocalCall(payload);
   notify();
+  if (!queued) {
+    const response = await postCallsBatch([{ ...payload, clientId }]);
+    const result = response.results.find((r) => r.clientId === clientId);
+    if (!result?.success) {
+      throw new Error(`call not saved: ${result?.message ?? 'no result from server'}`);
+    }
+    if (payload.client_call_id) await markLocalCallSynced(payload.client_call_id);
+    notifySynced();
+    return clientId;
+  }
   // Fire-and-forget; never block the caller on the network.
   void flushOutbox();
   return clientId;

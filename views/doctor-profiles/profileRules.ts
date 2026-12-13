@@ -61,7 +61,7 @@ export const PRACTICE_LOCATION_OPTIONS = Array.from(
   { length: MAX_PRACTICE_LOCATIONS - MIN_PRACTICE_LOCATIONS + 1 },
   (_, index) => String(MIN_PRACTICE_LOCATIONS + index),
 );
-/** DINFO-FR-015: the last Hospital option; the rep cannot type a new hospital. */
+/** The last Hospital option; picking it asks for the hospital's name. */
 export const OTHER_HOSPITAL = 'Other';
 export const PRACTICE_TYPES = ['Private', 'Hospital', 'Both'];
 /** DINFO-BR-017: "Both" needs more than one practice location. */
@@ -78,13 +78,41 @@ export const RX_STATUSES = ['Frequent', 'Occasional', 'Non Prescriber'];
 export const RX_PATTERNS = ['Generic', 'Specific'];
 export const PHARMACY_OWNERSHIP = ['Yes', 'No'];
 export const SESSION_TIMES = ['Morning', 'Evening'];
-export const OPD_TIMINGS = [
-  '9 AM - 12 PM',
-  '12 PM - 3 PM',
-  '3 PM - 6 PM',
-  '6 PM - 9 PM',
-  '9 PM - 12 AM',
-];
+/**
+ * OPD Timing is entered as a From and a To time, each picked from these
+ * 30-minute steps (6:00 AM round the clock to 5:30 AM). It is saved as one
+ * text, "9:00 AM - 12:30 PM", in the same column as before.
+ */
+export const OPD_TIMES = (() => {
+  const times: string[] = [];
+  for (let step = 0; step < 48; step += 1) {
+    const minutes = (6 * 60 + step * 30) % (24 * 60);
+    const hour24 = Math.floor(minutes / 60);
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    times.push(`${hour12}:${String(minutes % 60).padStart(2, '0')} ${hour24 < 12 ? 'AM' : 'PM'}`);
+  }
+  return times;
+})();
+const OPD_SEPARATOR = ' - ';
+
+/** "9 AM" or "9:00 am" → "9:00 AM", so older saved timings still show. */
+function normalizeOpdTime(text: string): string {
+  const match = /^\s*(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\s*$/i.exec(text);
+  if (!match) return text.trim();
+  return `${Number(match[1])}:${match[2] ?? '00'} ${match[3].toUpperCase()}M`;
+}
+
+/** A saved OPD Timing split into its From and To times ('' when missing). */
+export function splitOpdTiming(value: string): { from: string; to: string } {
+  const [from = '', to = ''] = (value || '').split(/\s*[-–]\s*/);
+  return { from: from ? normalizeOpdTime(from) : '', to: to ? normalizeOpdTime(to) : '' };
+}
+
+/** From + To back into the saved text. Half-filled keeps the side picked. */
+export function joinOpdTiming(from: string, to: string): string {
+  if (!from && !to) return '';
+  return `${from}${OPD_SEPARATOR}${to}`;
+}
 export const APPOINTMENT_SYSTEMS = ['Manual', 'Computerized'];
 
 /** 30-minute visiting windows round the clock, starting at 9:00 AM. */
@@ -417,6 +445,14 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
   sites.forEach((site, index) => {
     for (const field of required) {
       if (!isRequired(site[field])) errors[siteKey(index, field)] = REQUIRED_MSG;
+    }
+    if (site.hospital.trim() === OTHER_HOSPITAL) {
+      errors[siteKey(index, 'hospital')] = "Enter the hospital's name.";
+    }
+    if (isRequired(site.opdTiming)) {
+      const { from, to } = splitOpdTiming(site.opdTiming);
+      if (!from || !to) errors[siteKey(index, 'opdTiming')] = 'Select both From and To.';
+      else if (from === to) errors[siteKey(index, 'opdTiming')] = 'To must be later than From.';
     }
     if (!isNonNegativeNumeric(site.fee || '')) {
       errors[siteKey(index, 'fee')] = 'Enter a valid non-negative fee.';

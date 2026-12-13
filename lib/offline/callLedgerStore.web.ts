@@ -1,4 +1,5 @@
 import type { CallLedgerRow } from './callLedgerTypes';
+import { setItemOrThrow } from './webStorage';
 
 /**
  * Web call-ledger storage backed by localStorage — same API as the native
@@ -24,11 +25,9 @@ function readAll(): CallLedgerRow[] {
 
 function writeAll(rows: CallLedgerRow[]): void {
   if (!hasStorage()) return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-  } catch {
-    // storage full / unavailable — best effort
-  }
+  // Throws when the browser has no room left even after clearing cached data,
+  // so a call is never dropped without anyone knowing.
+  setItemOrThrow(STORAGE_KEY, JSON.stringify(rows));
 }
 
 export async function openLedger(): Promise<void> {

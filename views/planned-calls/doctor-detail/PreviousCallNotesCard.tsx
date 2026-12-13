@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useCallNotes, type CallNote } from '@/api/calls';
 import { Tag } from '@/components/tag';
@@ -87,11 +88,19 @@ function NoteEntry({ note, index }: { note: CallNote; index: number }) {
   );
 }
 
+/** YYYY-MM of today, to match a note's YYYY-MM-DD date. */
+function thisMonthPrefix() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
 /**
- * Every completed call this rep has made on this doctor, newest first, read
- * before walking into the next one. A doctor called on three times shows all
- * three — the history is the point, not just the last visit — and the calls
- * that carried no feedback are listed too, labelled as such.
+ * This month's calls on this doctor, newest first, read before walking into the
+ * next one. Calls with no feedback are listed too, labelled as such.
+ *
+ * Older calls stay one tap away: Show History opens every call the server
+ * keeps (the newest 20), so a doctor seen last quarter still has their notes.
+ * With nothing this month the card says so and offers the history.
  *
  * Renders NOTHING for a doctor never called on: no empty card, no placeholder.
  */
@@ -100,20 +109,35 @@ export function PreviousCallNotesCard({
   doctorId,
 }: PreviousCallNotesCardProps) {
   const { data } = useCallNotes(mieId, doctorId);
-  const notes = data ?? [];
+  const [showHistory, setShowHistory] = useState(false);
 
-  if (notes.length === 0) return null;
+  const all = data ?? [];
+  const month = useMemo(() => {
+    const prefix = thisMonthPrefix();
+    return all.filter((note) => note.date.startsWith(prefix));
+  }, [all]);
+
+  if (all.length === 0) return null;
+
+  const notes = showHistory ? all : month;
+  const older = all.length - month.length;
 
   return (
     <View style={styles.card}>
       <View style={styles.header}>
         <Ionicons name="chatbubble-ellipses-outline" size={16} color={Colors.primary} />
-        <Text style={styles.title}>Previous Call Notes</Text>
+        <Text style={styles.title}>
+          {showHistory ? 'Call History' : 'This Month\'s Call Notes'}
+        </Text>
         <View style={styles.spacer} />
         <Text style={styles.count}>
           {notes.length} {notes.length === 1 ? 'call' : 'calls'}
         </Text>
       </View>
+
+      {notes.length === 0 ? (
+        <Text style={styles.blankText}>No calls this month yet.</Text>
+      ) : null}
 
       {notes.map((note, index) => (
         <View key={note.id}>
@@ -123,6 +147,26 @@ export function PreviousCallNotesCard({
           <NoteEntry note={note} index={index} />
         </View>
       ))}
+
+      {/* Only when there is something older to show (or to hide again). */}
+      {older > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowHistory((open) => !open)}
+          style={({ pressed }) => [styles.historyButton, pressed && styles.historyButtonPressed]}
+        >
+          <Ionicons
+            name={showHistory ? 'chevron-up' : 'time-outline'}
+            size={16}
+            color={Colors.primary}
+          />
+          <Text style={styles.historyText}>
+            {showHistory
+              ? 'Show This Month Only'
+              : `Show History (${older} older ${older === 1 ? 'call' : 'calls'})`}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -209,6 +253,26 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.border,
     marginHorizontal: -16,
     marginBottom: 12,
+  },
+  historyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  historyButtonPressed: {
+    opacity: 0.7,
+  },
+  historyText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   chip: {
     borderRadius: 999,

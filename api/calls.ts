@@ -467,8 +467,8 @@ export const useCallNotes = (mieId?: string, doctorId?: string) => {
   const local = useLocalCalls();
 
   const data = useMemo(
-    () => mergeCallNotes(query.data ?? [], local, mieId, doctorId),
-    [query.data, local, mieId, doctorId],
+    () => mergeCallNotes(query.data ?? [], local, mieId, doctorId, query.dataUpdatedAt),
+    [query.data, query.dataUpdatedAt, local, mieId, doctorId],
   );
 
   return { ...query, data };

@@ -1,4 +1,4 @@
-import { Children, createContext, useContext, type ReactNode } from 'react';
+import { Children, createContext, useContext, useState, type ReactNode } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { AppBottomSheetSelect } from '@/components/ui/AppBottomSheetSelect';
 import { Colors } from '@/constants/theme';
+import { OPD_TIMES, OTHER_HOSPITAL, joinOpdTiming, splitOpdTiming } from './profileRules';
 
 /**
  * The doctor-profile form's building blocks — the patient form's look (labels,
@@ -247,9 +248,11 @@ export function SelectField({
 }
 
 /**
- * Hospital: picked from the city's hospitals, with "Other" as the last option
- * (DINFO-FR-015). The rep cannot type a new name. Cities come from the master
- * list only.
+ * Hospital: picked from the city's hospitals, with "Other" last. Picking Other
+ * opens a box beside the list for the hospital's name, which is then saved as
+ * the hospital (the server adds it to the city's list when the profile
+ * uploads, DOC-BR-012). While the box is empty the value stays "Other", which
+ * the form rejects.
  */
 export function HospitalField({
   hospitals,
@@ -267,22 +270,101 @@ export function HospitalField({
   title?: string;
   invalid?: boolean;
 }) {
+  const listed = hospitals.filter((name) => name !== OTHER_HOSPITAL);
+  // A saved name that is not on the city's list was typed under Other.
+  const typedName =
+    value !== '' &&
+    (value === OTHER_HOSPITAL ||
+      !listed.some((name) => name.toLowerCase() === value.trim().toLowerCase()));
+  const [otherPicked, setOtherPicked] = useState(typedName);
+  const otherMode = otherPicked || typedName;
+
   if (!city) {
     return <ReadOnlyValue value="Select a city first" />;
   }
 
   return (
-    <SelectField
-      options={hospitals}
-      value={value}
-      onChange={(picked) => onChange(picked.trim().replace(/\s+/g, ' '))}
-      placeholder="Select hospital"
-      title={title ?? `Hospitals In ${city}`}
-      searchPlaceholder="Search hospital…"
-      emptyText="No matching hospital — choose Other."
-      invalid={invalid}
-      searchable
-    />
+    <View style={styles.hospitalRow}>
+      <View style={styles.hospitalCell}>
+        <SelectField
+          options={hospitals}
+          value={otherMode ? OTHER_HOSPITAL : value}
+          onChange={(picked) => {
+            const other = picked === OTHER_HOSPITAL;
+            setOtherPicked(other);
+            onChange(other ? OTHER_HOSPITAL : picked.trim().replace(/\s+/g, ' '));
+          }}
+          placeholder="Select hospital"
+          title={title ?? `Hospitals In ${city}`}
+          searchPlaceholder="Search hospital…"
+          emptyText="No matching hospital — choose Other."
+          invalid={invalid && !otherMode}
+          searchable
+        />
+      </View>
+      {otherMode ? (
+        <View style={styles.hospitalCell}>
+          <TextField
+            value={value === OTHER_HOSPITAL ? '' : value}
+            onChangeText={(text) => onChange(text.replace(/\s+/g, ' ').trimStart() || OTHER_HOSPITAL)}
+            placeholder="Enter the hospital's full name"
+            autoCapitalize="words"
+            maxLength={150}
+            invalid={invalid}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * OPD Timing: a From and a To time side by side, each picked from 30-minute
+ * steps. Saved as one text ("9:00 AM - 12:30 PM"). The To list starts after
+ * the From time, so an OPD running past midnight can still be picked.
+ */
+export function OpdTimingField({
+  value,
+  onChange,
+  title,
+  invalid = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  title?: string;
+  invalid?: boolean;
+}) {
+  const { from, to } = splitOpdTiming(value);
+  const fromIndex = OPD_TIMES.indexOf(from);
+  // After the From time, wrapping round the clock; the From time itself is left out.
+  const toOptions =
+    fromIndex < 0 ? OPD_TIMES : [...OPD_TIMES.slice(fromIndex + 1), ...OPD_TIMES.slice(0, fromIndex)];
+
+  return (
+    <View style={styles.hospitalRow}>
+      <View style={styles.hospitalCell}>
+        <SelectField
+          options={OPD_TIMES}
+          value={from}
+          onChange={(picked) => onChange(joinOpdTiming(picked, picked === to ? '' : to))}
+          placeholder="From"
+          title={`${title ?? 'OPD Timing'} · From`}
+          invalid={invalid && !from}
+          searchable={false}
+        />
+      </View>
+      <View style={styles.hospitalCell}>
+        <SelectField
+          options={toOptions}
+          value={to}
+          onChange={(picked) => onChange(joinOpdTiming(from, picked))}
+          placeholder="To"
+          title={`${title ?? 'OPD Timing'} · To`}
+          invalid={invalid && (!to || to === from)}
+          searchable={false}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -488,6 +570,9 @@ export const formStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  // Two fields side by side, equal widths (Hospital + Other name, OPD From + To).
+  hospitalRow: { flexDirection: 'row', gap: 8 },
+  hospitalCell: { flex: 1, minWidth: 0 },
   // Content-height by design — see the patient form: a field that flexes in a
   // vertical container claims an equal share of the height.
   field: {

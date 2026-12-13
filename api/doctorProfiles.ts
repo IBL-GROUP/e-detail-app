@@ -465,42 +465,6 @@ export const useSaveDoctorProfile = (userId?: string, mieId?: string) => {
   });
 };
 
-/**
- * Add a hospital the rep typed to its city's master list right away
- * (POST /doctor-profiles/hospitals, DOC-FR-017 — Searle's ensureHospital).
- * The cached lists gain it at once, so it is offered on the next doctor too.
- * Resolves to false when it couldn't reach the server: the name stays on the
- * form and the server adds it when the profile is uploaded (DOC-BR-012).
- */
-export async function addHospitalNow(
-  queryClient: ReturnType<typeof useQueryClient>,
-  city: string,
-  name: string,
-): Promise<boolean> {
-  try {
-    const response = (await axios.post('/doctor-profiles/hospitals', { city, name })) as unknown as {
-      success: boolean;
-      data: { id: number; name: string; cityId: number } | null;
-    };
-    const hospital = response?.data;
-    if (hospital) {
-      queryClient.setQueryData<ProfileMaster>(profileMasterKey, (master) => {
-        if (!master) return master;
-        const known = master.hospitals.some(
-          (entry) =>
-            entry.cityId === hospital.cityId &&
-            entry.name.toLowerCase() === hospital.name.toLowerCase(),
-        );
-        return known ? master : { ...master, hospitals: [...master.hospitals, hospital] };
-      });
-    }
-    return true;
-  } catch (error) {
-    console.warn('[doctor-profiles] hospital not added now; it is added when the profile uploads', error);
-    return false;
-  }
-}
-
 /** Discard a profile that has not reached the server. */
 export const useDiscardDoctorProfile = () =>
   useMutation({

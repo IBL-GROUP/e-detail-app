@@ -79,6 +79,10 @@ const CALL_DERIVED_QUERY_KEYS = [
   ['completed-doctors'],
   ['monthly-call-totals'],
   ['engagement'],
+  ['slide-engagement'],
+  // The Previous Call Notes card: without this a note written on the call just
+  // made stayed off the card until its own 60s staleTime ran out.
+  ['last-call-feedback'],
   // Both doctor lists carry VisitCount / LastVisit straight off call_tracking:
   // 'planned-doctors' backs Call Reporting, the Doctor List and the Analytics
   // totals; 'doctors' is the team pool behind the Unplanned tab.

@@ -348,14 +348,21 @@ export function mergeCallNotes(
   local: LocalCall[],
   mieId: string | undefined,
   doctorId: string | undefined,
+  serverFetchedAt = 0,
 ): CallNote[] {
   if (!mieId || !doctorId) return server;
 
   const seen = new Set(server.map(noteSignature));
   const merged = [...server];
 
-  for (const { call } of local) {
+  for (const { call, syncedAt } of local) {
     if (call.call_outcome !== 'completed') continue;
+    // Uploaded before the server answered → the server's list already has its
+    // say about this call. That includes leaving it out: a call the server
+    // folded into the same visit ('merged') is not a separate call, and adding
+    // the device's copy back listed it twice over the counts (5 notes against
+    // 3 visit dots on an A4 doctor). Same rule as pendingCalls.
+    if (syncedAt != null && serverFetchedAt > 0 && syncedAt <= serverFetchedAt) continue;
     if (String(call.tsoid) !== String(mieId)) continue;
     if (String(call.doctorid) !== String(doctorId)) continue;
 

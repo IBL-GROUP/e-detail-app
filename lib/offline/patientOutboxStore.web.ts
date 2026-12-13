@@ -1,4 +1,5 @@
 import type { PatientOutboxRow } from './patientOutboxTypes';
+import { setItemOrThrow } from './webStorage';
 
 /**
  * Web patient-queue storage backed by localStorage (expo-sqlite's wasm worker
@@ -25,11 +26,9 @@ function readAll(): PatientOutboxRow[] {
 
 function writeAll(rows: PatientOutboxRow[]): void {
   if (!hasStorage()) return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-  } catch {
-    // storage full / unavailable — best effort
-  }
+  // Throws when the browser has no room left even after clearing cached data,
+  // so a call is never dropped without anyone knowing.
+  setItemOrThrow(STORAGE_KEY, JSON.stringify(rows));
 }
 
 export async function openPatientOutbox(): Promise<void> {
