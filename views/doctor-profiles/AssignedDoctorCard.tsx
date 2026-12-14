@@ -35,7 +35,6 @@ export function AssignedDoctorCard({
 }) {
   const name = formatDoctorName(doctor.doctorName) || doctor.pmdcNumber;
   const city = String(doctor.city ?? '').trim();
-  const specialty = String(doctor.specialty ?? '').trim();
   // DINFO-FR-013: only a profile on the server has an approval status; with
   // none (older server) it stays "Captured".
   const approvalTag = doctor.filled && !doctor.isPending ? approvalTagFor(doctor.approvalStatus) : null;
@@ -72,7 +71,6 @@ export function AssignedDoctorCard({
             </View>
           ) : null}
         </View>
-        {specialty ? <Tag label={specialty} icon="medkit-outline" tone="primary" /> : null}
       </View>
 
       <View style={styles.right}>

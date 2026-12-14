@@ -390,11 +390,15 @@ export interface DoctorCallRecord {
   feedback?: string | null;
   feedbackComment?: string | null;
   sampleProvided: boolean;
+  /** Who was with the rep on this call (RM / SM / HOS / NSM); empty = alone. */
+  jointWith?: string[];
 }
 
 export interface DoctorCallSummary {
   totalCalls: number;
   byKind: { chamber: number; group: number; parking: number; join: number };
+  /** Who joined the rep across the month's joint calls, most calls first. */
+  jointWith?: { role: string; calls: number }[];
   durationSeconds: number;
   slidesShown: number;
   slidesTotal: number;

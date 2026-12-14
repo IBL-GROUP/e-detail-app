@@ -31,6 +31,7 @@ import {
   FormStepper,
   HospitalField,
   LocationCard,
+  MultiChips,
   OpdTimingField,
   PairedColumns,
   ReadOnlyValue,
@@ -50,11 +51,14 @@ import {
   DEFAULT_PRACTICE_LOCATIONS,
   EMPTY_PROFILE,
   EMPTY_SITE,
+  OPD_DAYS,
+  toggleOpdDay,
   FALLBACK_CITIES,
   FIELD_HELP,
   GENDERS,
   INTERACTION_STYLES,
   OTHER_HOSPITAL,
+  isOtherHospital,
   PHARMACY_OWNERSHIP,
   PRACTICE_LOCATION_OPTIONS,
   PMDC_STEP_HINT,
@@ -76,6 +80,7 @@ import {
   siteFieldKeys,
   siteIndexOf,
   siteClashes,
+  takenOpdDays,
   siteKey,
   siteLabel,
   sitesOf,
@@ -175,8 +180,9 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
   }, [masterQuery.data?.cities]);
 
   /**
-   * The city's hospitals from the master list, sorted, then "Other" last. A
-   * name the rep typed under Other is not added here: it shows in the Other box.
+   * The city's hospitals from the master list, sorted, then one "Others" last
+   * (the list's own "Other" / "Others" rows are dropped). A name the rep typed
+   * under Others is not added here: it shows in the Others box.
    */
   const hospitalsFor = (cityName: string) => {
     const lower = cityName.trim().toLowerCase();
@@ -189,10 +195,9 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
           .filter((hospital) => hospital.cityId === city.id)
           .map((hospital) => hospital.name)
       : [];
-    const isOther = (name: string) => name.trim().toLowerCase() === OTHER_HOSPITAL.toLowerCase();
     const merged: string[] = [];
     for (const name of names) {
-      if (isOther(name)) continue;
+      if (isOtherHospital(name)) continue;
       if (!merged.some((entry) => entry.toLowerCase() === name.toLowerCase())) merged.push(name);
     }
     return [...merged.sort((left, right) => left.localeCompare(right)), OTHER_HOSPITAL];
@@ -749,6 +754,15 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
           onChange={(next) => updateSite(index, { opdTiming: next })}
           title={sheetTitle('OPD Timing')}
           invalid={Boolean(err(key('opdTiming')))}
+        />
+      </Field>,
+      <Field key="opdDays" name={key('opdDays')} label="OPD Days" required error={err(key('opdDays'))}>
+        <MultiChips
+          options={OPD_DAYS}
+          value={site.opdDays}
+          onToggle={(day) => updateSite(index, { opdDays: toggleOpdDay(site.opdDays, day) })}
+          invalid={Boolean(err(key('opdDays')))}
+          disabled={takenOpdDays(visibleSites(form), index)}
         />
       </Field>,
       <Field

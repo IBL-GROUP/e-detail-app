@@ -145,6 +145,9 @@ function CallRow({ call }: { call: DoctorCallRecord }) {
       <View style={styles.callTop}>
         <Text style={styles.callDate}>{formatDate(call.date)}</Text>
         {call.kind ? <Tag label={call.kind} tone="neutral" /> : null}
+        {call.jointWith?.length ? (
+          <Tag label={`Joint · ${call.jointWith.join(', ')}`} icon="person-add-outline" tone="primary" />
+        ) : null}
         <View style={styles.spacer} />
         <Text style={styles.callMeta}>
           {formatDuration(call.durationSeconds)} · {call.slidesShown}/{call.slidesTotal} slides
@@ -249,6 +252,11 @@ export function MonthlyCallSummary({
                     <Text style={styles.kindLabel}>{entry.label}</Text>
                   </View>
                   <Text style={styles.kindCount}>{summary.byKind[entry.key]}</Text>
+                  {entry.key === 'join' && summary.jointWith?.length ? (
+                    <Text style={styles.kindWith} numberOfLines={2}>
+                      With {summary.jointWith.map((e) => `${e.role} (${e.calls})`).join(' · ')}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             ))}
@@ -423,6 +431,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '800',
     color: Colors.text,
+  },
+  kindWith: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   statPanel: {
     flexDirection: 'row',

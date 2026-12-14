@@ -62,7 +62,15 @@ export const PRACTICE_LOCATION_OPTIONS = Array.from(
   (_, index) => String(MIN_PRACTICE_LOCATIONS + index),
 );
 /** The last Hospital option; picking it asks for the hospital's name. */
-export const OTHER_HOSPITAL = 'Other';
+export const OTHER_HOSPITAL = 'Others';
+
+/**
+ * "Other" / "Others" placeholders: the master list has an "Others" row for
+ * most cities (and a stray "Other"), and older drafts saved "Other". All of
+ * them mean OTHER_HOSPITAL, so the list shows one "Others" option.
+ */
+export const isOtherHospital = (name: string | null | undefined) =>
+  /^\s*others?\s*$/i.test(String(name ?? ''));
 export const PRACTICE_TYPES = ['Private', 'Hospital', 'Both'];
 /** DINFO-BR-017: "Both" needs more than one practice location. */
 export const PRACTICE_TYPE_BOTH = 'Both';
@@ -196,7 +204,7 @@ export type StepId = (typeof STEPS)[number]['id'];
 /** One practice location's fields, in Searle's order (DINFO-FR-011). */
 export const SITE_FIELDS = [
   'speciality', 'city', 'hospital', 'session', 'fee', 'avgTime', 'patientsPerDay',
-  'opdTiming', 'bestVisitingTime', 'appointmentSystem',
+  'opdTiming', 'opdDays', 'bestVisitingTime', 'appointmentSystem',
 ] as const satisfies readonly (keyof PracticeSite)[];
 
 export type SiteField = (typeof SITE_FIELDS)[number];
@@ -233,8 +241,80 @@ export const siteFieldKeys = (count: number) =>
 
 export const EMPTY_SITE: PracticeSite = {
   speciality: '', city: '', hospital: '', session: '', fee: '', avgTime: '',
-  patientsPerDay: '', opdTiming: '', bestVisitingTime: '', appointmentSystem: '',
+  patientsPerDay: '', opdTiming: '', opdDays: '', bestVisitingTime: '', appointmentSystem: '',
 };
+
+/** OPD Days: the weekdays a doctor sits at a location, tapped as pills (any number). */
+export const OPD_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+/** The saved "Mon,Tue,Thu" as a list of days. */
+export const splitOpdDays = (value?: string | null) =>
+  String(value ?? '')
+    .split(',')
+    .map((day) => day.trim())
+    .filter((day): day is (typeof OPD_DAYS)[number] => (OPD_DAYS as readonly string[]).includes(day));
+
+/** Turns one day on or off, keeping the week order. */
+export const toggleOpdDay = (value: string, day: string) => {
+  const days = new Set<string>(splitOpdDays(value));
+  if (days.has(day)) days.delete(day);
+  else days.add(day);
+  return OPD_DAYS.filter((entry) => days.has(entry)).join(',');
+};
+
+/**
+ * A location's OPD hours as minutes from the 6:00 AM start of the picker's day
+ * (so 5:30 AM the next morning sorts last), or null while From/To is missing.
+ */
+function opdRange(site: PracticeSite): [number, number] | null {
+  const { from, to } = splitOpdTiming(site.opdTiming);
+  const at = (time: string) => {
+    const match = /^(\d{1,2}):(\d{2}) ([AP])M$/.exec(time);
+    if (!match) return null;
+    const minutes = ((Number(match[1]) % 12) + (match[3] === 'P' ? 12 : 0)) * 60 + Number(match[2]);
+    return (minutes - 6 * 60 + 24 * 60) % (24 * 60);
+  };
+  const start = at(from);
+  const end = at(to);
+  return start != null && end != null && end > start ? [start, end] : null;
+}
+
+/**
+ * DINFO-BR-018: a doctor can't be at two locations at once. A day is taken for
+ * location `index` when another location already has that day and its OPD
+ * hours overlap this one's. Mornings at one place and evenings at another on
+ * the same day are fine. Map(day → the location label that holds it).
+ */
+export function takenOpdDays(sites: PracticeSite[], index: number): Map<string, string> {
+  const taken = new Map<string, string>();
+  const mine = sites[index] ? opdRange(sites[index]) : null;
+  if (!mine) return taken;
+  sites.forEach((other, otherIndex) => {
+    if (otherIndex === index) return;
+    const theirs = opdRange(other);
+    if (!theirs || theirs[0] >= mine[1] || mine[0] >= theirs[1]) return;
+    for (const day of splitOpdDays(other.opdDays)) if (!taken.has(day)) taken.set(day, siteLabel(otherIndex));
+  });
+  return taken;
+}
+
+/**
+ * DINFO-BR-018, checked on Next: hours changed after the days were picked can
+ * still leave two locations on the same day at the same time. Reported on the
+ * later location's OPD Days.
+ */
+export function opdDayClashes(sites: PracticeSite[]): Record<string, string> {
+  const errors: Record<string, string> = {};
+  sites.forEach((site, index) => {
+    const earlier = takenOpdDays(sites.slice(0, index + 1), index);
+    const clash = splitOpdDays(site.opdDays).filter((day) => earlier.has(day));
+    if (clash.length) {
+      errors[siteKey(index, 'opdDays')] =
+        `${clash.join(', ')} ${clash.length === 1 ? 'is' : 'are'} already taken at ${earlier.get(clash[0])} at the same time.`;
+    }
+  });
+  return errors;
+}
 
 /** Mobile numbers are stored the Searle way: 11 digits starting 03. */
 export const PK_MOBILE_PREFIX = '03';
@@ -438,7 +518,7 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
 export function validateSites(sites: PracticeSite[]): Record<string, string> {
   const errors: Record<string, string> = {};
   const required: SiteField[] = [
-    'speciality', 'city', 'hospital', 'session', 'avgTime', 'opdTiming',
+    'speciality', 'city', 'hospital', 'session', 'avgTime', 'opdTiming', 'opdDays',
     'bestVisitingTime', 'appointmentSystem',
   ];
 
@@ -446,7 +526,7 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
     for (const field of required) {
       if (!isRequired(site[field])) errors[siteKey(index, field)] = REQUIRED_MSG;
     }
-    if (site.hospital.trim() === OTHER_HOSPITAL) {
+    if (isOtherHospital(site.hospital)) {
       errors[siteKey(index, 'hospital')] = "Enter the hospital's name.";
     }
     if (isRequired(site.opdTiming)) {
@@ -464,7 +544,7 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
       errors[siteKey(index, 'patientsPerDay')] = 'Enter a valid non-negative number.';
     }
   });
-  return { ...errors, ...siteClashes(sites) };
+  return { ...opdDayClashes(sites), ...errors, ...siteClashes(sites) };
 }
 
 /**

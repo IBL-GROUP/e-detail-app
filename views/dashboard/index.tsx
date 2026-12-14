@@ -76,8 +76,8 @@ const NAV_CARDS: NavCard[] = [
   {
     // Doctor Information Gathering — a profile of each assigned doctor
     // (doctors_info), captured once. Needs DOCTOR_INFO.VIEW in the console.
-    label: 'Doctor Info',
-    description: 'Profile your assigned doctors',
+    label: 'Doctor Profiling',
+    description: "Complete your doctors' profiles",
     iconName: 'id-card-outline',
     href: '/doctor-profiles',
     section: 'DOCTOR_INFO',

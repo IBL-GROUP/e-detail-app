@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { AppBottomSheetSelect } from '@/components/ui/AppBottomSheetSelect';
 import { Colors } from '@/constants/theme';
-import { OPD_TIMES, OTHER_HOSPITAL, joinOpdTiming, splitOpdTiming } from './profileRules';
+import { OPD_TIMES, OTHER_HOSPITAL, isOtherHospital, joinOpdTiming, splitOpdTiming } from './profileRules';
 
 /**
  * The doctor-profile form's building blocks — the patient form's look (labels,
@@ -204,6 +204,55 @@ export function ChoiceChips({
   );
 }
 
+/**
+ * Pills that can be tapped on and off, any number of them — OPD Days. The value
+ * is the chosen options in their listed order, comma-separated ("Mon,Tue,Thu").
+ */
+export function MultiChips({
+  options,
+  value,
+  onToggle,
+  invalid = false,
+  disabled,
+}: {
+  options: readonly string[];
+  value: string;
+  onToggle: (option: string) => void;
+  invalid?: boolean;
+  /** Options that can't be picked; one already picked stays tappable to remove. */
+  disabled?: ReadonlySet<string> | ReadonlyMap<string, unknown>;
+}) {
+  const chosen = new Set(value.split(',').map((entry) => entry.trim()).filter(Boolean));
+  return (
+    <View style={styles.chipRow}>
+      {options.map((option) => {
+        const active = chosen.has(option);
+        const blocked = !active && Boolean(disabled?.has(option));
+        return (
+          <Pressable
+            key={option}
+            onPress={() => onToggle(option)}
+            disabled={blocked}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: active, disabled: blocked }}
+            style={[
+              styles.chip,
+              styles.dayChip,
+              active && styles.chipActive,
+              blocked && styles.chipDisabled,
+              invalid && (!chosen.size || (active && disabled?.has(option))) ? styles.chipInvalid : null,
+            ]}
+          >
+            <Text style={[styles.chipText, styles.chipTextCompact, active && styles.chipTextActive]} numberOfLines={1}>
+              {option}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** A dropdown — the app's bottom-sheet select, with the form's error border. */
 export function SelectField({
   options,
@@ -248,10 +297,10 @@ export function SelectField({
 }
 
 /**
- * Hospital: picked from the city's hospitals, with "Other" last. Picking Other
+ * Hospital: picked from the city's hospitals, with "Others" last. Picking Others
  * opens a box beside the list for the hospital's name, which is then saved as
  * the hospital (the server adds it to the city's list when the profile
- * uploads, DOC-BR-012). While the box is empty the value stays "Other", which
+ * uploads, DOC-BR-012). While the box is empty the value stays "Others", which
  * the form rejects.
  */
 export function HospitalField({
@@ -270,11 +319,11 @@ export function HospitalField({
   title?: string;
   invalid?: boolean;
 }) {
-  const listed = hospitals.filter((name) => name !== OTHER_HOSPITAL);
+  const listed = hospitals.filter((name) => !isOtherHospital(name));
   // A saved name that is not on the city's list was typed under Other.
   const typedName =
     value !== '' &&
-    (value === OTHER_HOSPITAL ||
+    (isOtherHospital(value) ||
       !listed.some((name) => name.toLowerCase() === value.trim().toLowerCase()));
   const [otherPicked, setOtherPicked] = useState(typedName);
   const otherMode = otherPicked || typedName;
@@ -297,7 +346,7 @@ export function HospitalField({
           placeholder="Select hospital"
           title={title ?? `Hospitals In ${city}`}
           searchPlaceholder="Search hospital…"
-          emptyText="No matching hospital — choose Other."
+          emptyText="No matching hospital — choose Others."
           invalid={invalid && !otherMode}
           searchable
         />
@@ -305,7 +354,7 @@ export function HospitalField({
       {otherMode ? (
         <View style={styles.hospitalCell}>
           <TextField
-            value={value === OTHER_HOSPITAL ? '' : value}
+            value={isOtherHospital(value) ? '' : value}
             onChangeText={(text) => onChange(text.replace(/\s+/g, ' ').trimStart() || OTHER_HOSPITAL)}
             placeholder="Enter the hospital's full name"
             autoCapitalize="words"
@@ -660,6 +709,12 @@ const styles = StyleSheet.create({
   },
   chipDisabled: {
     opacity: 0.4,
+  },
+  // Seven day pills share one row on a tablet and wrap on a phone.
+  dayChip: {
+    minWidth: 52,
+    minHeight: 40,
+    paddingHorizontal: 6,
   },
   chipActive: {
     backgroundColor: Colors.primary,

@@ -53,6 +53,7 @@ export function ProfileDetails({
           <DetailRow label="Avg Time" value={formatAvgTime(site.avgTime)} />
           <DetailRow label="Patients / Day" value={site.patientsPerDay} />
           <DetailRow label="OPD Timing" value={site.opdTiming} />
+          <DetailRow label="OPD Days" value={site.opdDays.split(',').filter(Boolean).join(', ')} />
           <DetailRow label="Best Visiting Time" value={site.bestVisitingTime} />
           <DetailRow label="Appointment" value={site.appointmentSystem} />
         </>

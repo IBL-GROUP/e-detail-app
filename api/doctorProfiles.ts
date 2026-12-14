@@ -36,6 +36,8 @@ export interface PracticeSite {
   avgTime: string;
   patientsPerDay: string;
   opdTiming: string;
+  /** The weekdays at this location, in week order: "Mon,Tue,Thu" (2026-12-14). */
+  opdDays: string;
   bestVisitingTime: string;
   appointmentSystem: string;
 }
@@ -175,6 +177,8 @@ export interface AssignedDoctor {
   approvalReason?: string | null;
   /** The manager's comment, on a rejection or an approval. */
   approvalNote?: string | null;
+  /** When the profile was filled (ISO); null when not filled, absent from older servers. */
+  filledAt?: string | null;
 }
 
 export interface PmdcIdentity {
@@ -406,6 +410,7 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
         ...row,
         filled: true,
         profileId: row.profileId ?? `local:${entry.clientLocalId}`,
+        filledAt: row.filledAt ?? entry.recordedAt ?? null,
         isPending,
         // DINFO-DATA-005: a profile still only on this device has no server
         // status yet — it reads "Waiting To Sync", never a stale decision.
@@ -413,8 +418,11 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
       };
     });
 
+    // Pending first, by name; then the filled ones, latest fill first.
+    const fillTime = (row: AssignedDoctor) => Date.parse(String(row.filledAt ?? '')) || 0;
     return rows.sort((left, right) => {
       if (left.filled !== right.filled) return left.filled ? 1 : -1;
+      if (left.filled && fillTime(left) !== fillTime(right)) return fillTime(right) - fillTime(left);
       return String(left.doctorName ?? '').localeCompare(String(right.doctorName ?? ''));
     });
   }, [query.data, local]);
