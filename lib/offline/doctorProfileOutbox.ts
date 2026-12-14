@@ -257,6 +257,28 @@ export async function discardDoctorProfile(clientLocalId: string): Promise<boole
   return true;
 }
 
+/**
+ * Drop this device's copies of profiles the server no longer has (DINFO-DATA-006):
+ * the server is the record once a profile has synced, so a profile deleted there
+ * must stop counting as captured here. Rows still waiting to sync are never
+ * touched — unsent work is not lost. Returns how many copies were dropped.
+ */
+export async function forgetSyncedDoctorProfiles(clientLocalIds: string[]): Promise<number> {
+  if (!clientLocalIds.length) return 0;
+  const wanted = new Set(clientLocalIds);
+  const rows = await profileAll();
+  let dropped = 0;
+  for (const row of rows) {
+    if (!wanted.has(row.client_local_id) || row.synced_at == null) continue;
+    await profileDelete(row.client_local_id);
+    const profile = parseRow(row.payload);
+    if (profile?.visitingCardUrl) await discardLocalAttachment(profile.visitingCardUrl);
+    dropped += 1;
+  }
+  if (dropped) notify();
+  return dropped;
+}
+
 function parseRow(payload: string): DoctorProfileInput | null {
   try {
     return JSON.parse(payload) as DoctorProfileInput;
