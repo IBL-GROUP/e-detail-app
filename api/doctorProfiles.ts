@@ -11,6 +11,7 @@ import {
   type LocalDoctorProfile,
   type SyncNowResult,
 } from '@/lib/offline/doctorProfileOutbox';
+import { pmdcKey, staleSyncedCopies } from '@/lib/offline/staleProfileCopies';
 
 /**
  * Doctor Information Gathering — the rep's doctor profiles, served by
@@ -209,7 +210,7 @@ interface ProfilesResponse {
 }
 
 /** PMDC numbers compare trimmed and case-insensitive (DOC-BR-006). */
-export const pmdcKey = (value: unknown) => String(value ?? '').trim().toUpperCase();
+export { pmdcKey };
 
 export const assignedDoctorsKey = (mieId?: string) =>
   ['doctor-profile-assigned', mieId ?? 'no-mie'] as const;
@@ -223,6 +224,8 @@ export const profileMasterKey = ['doctor-profile-master'] as const;
  * dropped from the screen before a later refetch includes it. Memory only.
  */
 const listRequestedAt = new Map<string, number>();
+/** When this session last REQUESTED each MIE's assigned list (DINFO-DATA-006). */
+const assignedRequestedAt = new Map<string, number>();
 
 const getProfiles = async (userId: string): Promise<DoctorProfileRow[]> => {
   const requestedAt = Date.now();
@@ -232,9 +235,12 @@ const getProfiles = async (userId: string): Promise<DoctorProfileRow[]> => {
 };
 
 const getAssigned = async (mieId: string): Promise<AssignedDoctor[]> => {
+  const requestedAt = Date.now();
   const response = (await axios.get('/doctor-profiles/assigned', {
     params: { mieId },
   })) as unknown as AssignedResponse;
+  // Only once the answer is in hand, so a failed request leaves the old time.
+  assignedRequestedAt.set(String(mieId), requestedAt);
   return response.data ?? [];
 };
 
@@ -400,29 +406,25 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
 
   const local = useLocalDoctorProfiles(userId);
 
-  // DINFO-DATA-006: a synced copy the server no longer has (its profile was
-  // deleted there) — the server's list, fetched AFTER that copy synced, says
-  // the doctor is not filled. Such copies stop counting and are dropped.
-  const gone = useMemo(() => {
-    const fetchedAt = query.dataUpdatedAt;
-    if (!query.data || !fetchedAt) return [] as LocalDoctorProfile[];
-    const serverFilled = new Map(query.data.map((row) => [pmdcKey(row.pmdcNumber), Boolean(row.filled)]));
-    return local.filter((entry) => {
-      if (entry.syncedAt == null) return false;
-      const synced = Date.parse(entry.syncedAt);
-      if (!Number.isFinite(synced) || fetchedAt <= synced) return false;
-      return serverFilled.get(pmdcKey(entry.profile.pmdcNumber)) === false;
-    });
-  }, [query.data, query.dataUpdatedAt, local]);
+  // DINFO-DATA-006: synced copies the server no longer has (deleted there).
+  const gone = useMemo(
+    () =>
+      staleSyncedCopies(
+        local.map((entry) => ({ ...entry, pmdcNumber: entry.profile.pmdcNumber })),
+        query.data,
+        assignedRequestedAt.get(String(mieId)),
+      ),
+    [query.data, local, mieId],
+  );
 
   useEffect(() => {
     if (gone.length) void forgetSyncedDoctorProfiles(gone.map((entry) => entry.clientLocalId));
   }, [gone]);
 
   const data = useMemo<AssignedDoctor[]>(() => {
-    const dropped = new Set(gone);
+    const dropped = new Set(gone.map((entry) => entry.clientLocalId));
     const localByPmdc = new Map(
-      local.filter((entry) => !dropped.has(entry)).map((entry) => [pmdcKey(entry.profile.pmdcNumber), entry]),
+      local.filter((entry) => !dropped.has(entry.clientLocalId)).map((entry) => [pmdcKey(entry.profile.pmdcNumber), entry]),
     );
 
     const rows = (query.data ?? []).map((row) => {

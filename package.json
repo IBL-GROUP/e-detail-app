@@ -17,7 +17,8 @@
     "build:sandbox": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile sandbox",
     "build:sandbox:ios": "node ./scripts/bump-version.js && npx eas-cli build --platform ios --profile sandbox",
     "build:prod": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile production",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "test:stale-profiles": "node tests/staleProfileCopies.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
