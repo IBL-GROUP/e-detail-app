@@ -14,6 +14,8 @@ const META_KEY = 'sync-meta';
 export interface SyncMeta {
   lastSyncedFor: string | null; // YYYY-MM-DD workday the data is for
   lastSyncedAt: string | null; // ISO timestamp of the last successful sync
+  /** The server's data version that sync came with (SYNC-FR-019); absent before 1.0.22. */
+  syncVersion?: string | null;
 }
 
 const EMPTY: SyncMeta = { lastSyncedFor: null, lastSyncedAt: null };

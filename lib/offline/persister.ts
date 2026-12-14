@@ -1,7 +1,8 @@
 import type { Query } from '@tanstack/react-query';
 import type { Persister, PersistedClient } from '@tanstack/react-query-persist-client';
 import { afterInteractions } from '@/lib/afterInteractions';
-import { readJson, writeJson, removeRaw } from './fileStore';
+import { readJson, writeRaw, removeRaw } from './fileStore';
+import { inSlices } from './slices';
 
 /**
  * Persists the React Query cache to the device so the doctor lists, forcing
@@ -27,11 +28,40 @@ const WRITE_THROTTLE_MS = 4000;
 // cache holds responses from before those existed, and because sales is held for
 // 30 minutes those stale rows kept rendering an empty Sales by Brand chart long
 // after the backend started returning brands.
-export const CACHE_BUSTER = 'v3';
+// v4: doctor profiles gained practiceSites, every practice location
+// (DINFO-DATA-003); a v3 cache only holds primary/secondary.
+// v5: assigned doctors and profiles gained their approval status, reason and
+// note (DINFO-DATA-005); a v4 cache would show "Captured" until refetched.
+export const CACHE_BUSTER = 'v5';
+
+/**
+ * The cache as JSON text, built a few queries per slice (lib/offline/slices.ts)
+ * rather than in one JSON.stringify: the whole cache — every deck — at once
+ * held the JS thread long enough to freeze the screen. Same text either way.
+ */
+async function serializeInSlices(client: PersistedClient): Promise<string> {
+  const { queries } = client.clientState;
+  const parts: string[] = new Array(queries.length);
+  await inSlices(queries.length, (i) => {
+    parts[i] = JSON.stringify(queries[i]);
+  });
+  const MARK = '"__queries__"';
+  const skeleton = JSON.stringify({
+    ...client,
+    clientState: { ...client.clientState, queries: '__queries__' },
+  });
+  // A function, not a string: a replacement STRING reads $&, $', $` and $$ in
+  // the cached data as patterns and would corrupt the saved file.
+  const list = `[${parts.join(',')}]`;
+  return skeleton.replace(MARK, () => list);
+}
 
 export function createFilePersister(): Persister {
   let pending: PersistedClient | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Writes one after another, so a slower, older write can never land after a
+  // newer one and leave stale data on disk.
+  let writing: Promise<void> = Promise.resolve();
 
   const flush = () => {
     timer = null;
@@ -41,7 +71,9 @@ export function createFilePersister(): Persister {
       if (pending) {
         const toWrite = pending;
         pending = null;
-        void writeJson(CLIENT_KEY, toWrite);
+        writing = writing
+          .then(async () => writeRaw(CLIENT_KEY, await serializeInSlices(toWrite)))
+          .catch((error) => console.warn('[offline] cache save failed', error));
       }
     });
   };
@@ -62,6 +94,8 @@ export function createFilePersister(): Persister {
         clearTimeout(timer);
         timer = null;
       }
+      // A save still running would otherwise put the cache back after this.
+      await writing;
       await removeRaw(CLIENT_KEY);
     },
   };

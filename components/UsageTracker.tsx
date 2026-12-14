@@ -5,6 +5,8 @@ import { usePathname } from 'expo-router';
 
 import { useAuth } from '@/providers/AuthProvider';
 import { noteAlive, noteRunState } from '@/lib/crash/crashReporter';
+import { recordCallCounts } from '@/lib/usage/callCounts';
+import { subscribeOutboxSynced } from '@/lib/offline/outbox';
 import {
   checkpointSpans,
   closeSpan,
@@ -136,9 +138,14 @@ export function UsageTracker() {
 
   // Leaving the foreground may be the last chance to write (the OS can kill a
   // backgrounded app): put the just-closed spans on disk at once.
+  // The day's call count goes in first (SYNC-FR-014), so it is written too.
   useEffect(() => {
-    if (appState !== 'active') void flushUsageToDisk();
-  }, [appState]);
+    if (appState === 'active') return;
+    void recordCallCounts(usageUser).finally(() => void flushUsageToDisk());
+  }, [appState, usageUser]);
+
+  // And whenever queued calls reach the server, so "waiting" drops to 0.
+  useEffect(() => subscribeOutboxSynced(() => void recordCallCounts(usageUser)), [usageUser]);
 
   // Upload when it is likely to work: on open, on reconnect, and on the way to
   // the background (after the spans above have closed, so they go too).

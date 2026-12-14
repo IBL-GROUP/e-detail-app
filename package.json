@@ -10,10 +10,14 @@
     "ios": "cross-env NODE_OPTIONS=--max-old-space-size=8192 expo start --ios",
     "web": "cross-env NODE_OPTIONS=--max-old-space-size=8192 expo start --web",
     "lint": "expo lint",
+    "specs:validate": "node scripts/specs/validate-specs.mjs --check-matrix",
+    "specs:matrix": "node scripts/specs/validate-specs.mjs --write-matrix",
+    "specs:test": "node --test scripts/specs/validate-specs.test.mjs",
     "version:bump": "node ./scripts/bump-version.js",
     "build:sandbox": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile sandbox",
     "build:sandbox:ios": "node ./scripts/bump-version.js && npx eas-cli build --platform ios --profile sandbox",
-    "build:prod": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile production"
+    "build:prod": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile production",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
@@ -56,6 +60,7 @@
     "expo-task-manager": "~14.0.9",
     "expo-video": "~3.0.16",
     "expo-web-browser": "~15.0.11",
+    "fflate": "^0.8.3",
     "jspdf": "^4.2.1",
     "lucide-react-native": "^1.8.0",
     "react": "19.1.0",
@@ -79,6 +84,7 @@
     "cross-env": "^10.1.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "patch-package": "^8.0.1",
     "typescript": "~5.9.2"
   },
   "private": true

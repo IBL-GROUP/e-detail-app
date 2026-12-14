@@ -117,6 +117,23 @@ function addSeconds(target: Map<string, number>, entries: [string, number][]) {
   }
 }
 
+const JOINT_ROLES = ['RM', 'SM', 'HOS', 'NSM'];
+
+/** join_call → the known roles in hierarchy order (same rule as the server). */
+function jointRolesOf(value: unknown): string[] {
+  let list: unknown = value;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      list = (value as string).split(',');
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  const picked = new Set(list.map((role) => String(role ?? '').trim().toUpperCase()));
+  return JOINT_ROLES.filter((role) => picked.has(role));
+}
+
 function sortedEntries(map: Map<string, number>) {
   return [...map.entries()]
     .map(([name, seconds]) => ({ name, seconds }))
@@ -139,6 +156,7 @@ function toDoctorCallRecord(call: CallTrackingInput): DoctorCallRecord {
     feedback: call.feedback ?? null,
     feedbackComment: call.feedback_comment ?? null,
     sampleProvided: Boolean(call.sample_provided),
+    jointWith: jointRolesOf(call.join_call),
   };
 }
 
@@ -179,6 +197,7 @@ export function mergeDoctorSummary(
   };
 
   const byKind = { ...base.byKind };
+  const jointWithCounts = new Map((base.jointWith ?? []).map((e) => [e.role, e.calls]));
   const brandNames = new Set(base.brands);
   const skuNames = new Set(base.skus);
   const brandSeconds = new Map((base.brandTimes ?? []).map((e) => [e.name, e.seconds]));
@@ -189,7 +208,12 @@ export function mergeDoctorSummary(
 
   for (const call of extra) {
     const kindKey = tallyKeyForStoredKind(call.institution_call_type);
-    if (kindKey) byKind[kindKey] += 1;
+    if (kindKey && kindKey !== 'join') byKind[kindKey] += 1;
+
+    // Joint = the rep named who was with them; counted on top of the kind.
+    const jointWith = jointRolesOf(call.join_call);
+    if (jointWith.length || kindKey === 'join') byKind.join += 1;
+    jointWith.forEach((role) => jointWithCounts.set(role, (jointWithCounts.get(role) ?? 0) + 1));
 
     durationSeconds += Number(call.total_call_time_seconds) || 0;
     slidesShown += Number(call.shown_slides_count) || 0;
@@ -215,6 +239,9 @@ export function mergeDoctorSummary(
       ...base,
       totalCalls,
       byKind,
+      jointWith: [...jointWithCounts.entries()]
+        .map(([role, calls]) => ({ role, calls }))
+        .sort((a, b) => b.calls - a.calls || JOINT_ROLES.indexOf(a.role) - JOINT_ROLES.indexOf(b.role)),
       durationSeconds,
       slidesShown,
       slidesTotal,
@@ -348,14 +375,21 @@ export function mergeCallNotes(
   local: LocalCall[],
   mieId: string | undefined,
   doctorId: string | undefined,
+  serverFetchedAt = 0,
 ): CallNote[] {
   if (!mieId || !doctorId) return server;
 
   const seen = new Set(server.map(noteSignature));
   const merged = [...server];
 
-  for (const { call } of local) {
+  for (const { call, syncedAt } of local) {
     if (call.call_outcome !== 'completed') continue;
+    // Uploaded before the server answered → the server's list already has its
+    // say about this call. That includes leaving it out: a call the server
+    // folded into the same visit ('merged') is not a separate call, and adding
+    // the device's copy back listed it twice over the counts (5 notes against
+    // 3 visit dots on an A4 doctor). Same rule as pendingCalls.
+    if (syncedAt != null && serverFetchedAt > 0 && syncedAt <= serverFetchedAt) continue;
     if (String(call.tsoid) !== String(mieId)) continue;
     if (String(call.doctorid) !== String(doctorId)) continue;
 

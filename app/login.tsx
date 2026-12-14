@@ -1,7 +1,6 @@
 import { Colors } from '@/constants/theme';
 import { LOGIN_EMAIL_DOMAIN, useAuth } from '@/providers/AuthProvider';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -15,6 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { LOGIN_MESSAGES, loginErrorMessage } from '@/lib/auth/loginMessages';
+import { AnimatedForceLogo } from '@/components/ui/AnimatedForceLogo';
 
 export default function LoginScreen() {
   const { isAuthenticated, isHydrated, login, isSyncingOfflineUsers } = useAuth();
@@ -48,7 +49,7 @@ export default function LoginScreen() {
 
   const handleSubmit = async () => {
     if (!username.trim() || !password) {
-      setLoginError('Enter both username and password.');
+      setLoginError(LOGIN_MESSAGES.MISSING);
       return;
     }
 
@@ -58,9 +59,9 @@ export default function LoginScreen() {
     try {
       await login(username, password);
     } catch (error) {
-      setLoginError(
-        error instanceof Error ? error.message : 'Unable to sign in right now.',
-      );
+      // Plain words only (AUTH-FR-012); the technical cause goes to the log.
+      console.warn('[login] sign-in failed', error);
+      setLoginError(loginErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -93,12 +94,9 @@ export default function LoginScreen() {
           */}
           <View style={styles.column}>
             <View style={styles.brand}>
-              <Image
-                source={require('@/assets/logo/OneForce_logo.svg')}
-                style={styles.brandLogo}
-                contentFit="contain"
-                accessibilityLabel="OneForce"
-              />
+              <View style={styles.brandLogo}>
+                <AnimatedForceLogo width={216} />
+              </View>
 
               <Text style={styles.brandSubtitle}>Sign in to access.</Text>
             </View>

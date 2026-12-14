@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import NetInfo from '@react-native-community/netinfo';
 
-import axios from '@/config/axios';
+import { postCompressed } from '@/lib/net/compressedPost';
 import {
   cleanUpLocalAttachments,
   isLocalAttachment,
@@ -78,9 +78,7 @@ export interface BatchPatientResponse {
 async function postPatientsBatch(
   patients: (PatientLogInput & { clientId: string })[],
 ): Promise<BatchPatientResponse> {
-  return axios.post('/patients/batch', {
-    patients,
-  }) as unknown as Promise<BatchPatientResponse>;
+  return postCompressed<BatchPatientResponse>('/patients/batch', { patients });
 }
 
 let isFlushing = false;

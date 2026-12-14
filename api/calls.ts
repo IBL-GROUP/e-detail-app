@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import axios from '@/config/axios';
+import { postCompressed } from '@/lib/net/compressedPost';
 import { useLocalCalls } from '@/lib/offline/useLocalCalls';
 import { useOfflineFallback, withOfflineState } from '@/api/offlineFallback';
 import {
@@ -113,7 +114,7 @@ export const postCall = async (
 export const postCallsBatch = async (
   calls: BatchCallItem[],
 ): Promise<BatchCallResponse> => {
-  return axios.post('/calls/batch', { calls }) as unknown as Promise<BatchCallResponse>;
+  return postCompressed<BatchCallResponse>('/calls/batch', { calls });
 };
 
 /** Doctor ids this rep has RECORDED a call for today (from call_tracking). */
@@ -389,11 +390,15 @@ export interface DoctorCallRecord {
   feedback?: string | null;
   feedbackComment?: string | null;
   sampleProvided: boolean;
+  /** Who was with the rep on this call (RM / SM / HOS / NSM); empty = alone. */
+  jointWith?: string[];
 }
 
 export interface DoctorCallSummary {
   totalCalls: number;
   byKind: { chamber: number; group: number; parking: number; join: number };
+  /** Who joined the rep across the month's joint calls, most calls first. */
+  jointWith?: { role: string; calls: number }[];
   durationSeconds: number;
   slidesShown: number;
   slidesTotal: number;
@@ -466,8 +471,8 @@ export const useCallNotes = (mieId?: string, doctorId?: string) => {
   const local = useLocalCalls();
 
   const data = useMemo(
-    () => mergeCallNotes(query.data ?? [], local, mieId, doctorId),
-    [query.data, local, mieId, doctorId],
+    () => mergeCallNotes(query.data ?? [], local, mieId, doctorId, query.dataUpdatedAt),
+    [query.data, query.dataUpdatedAt, local, mieId, doctorId],
   );
 
   return { ...query, data };

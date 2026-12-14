@@ -10,11 +10,9 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 export interface Slide {
   id: string;
@@ -209,15 +207,45 @@ function useSlideImage(slide: Slide) {
   return { uri, source, onError };
 }
 
+/**
+ * A still copy of a slide, drawn behind the carousel (AppCarousel's
+ * renderBackdrop). It shows only while the carousel catches up after a
+ * rotation, so it must look exactly like the slide does: the same white frame
+ * and the same image, fitted the same way. Same source and options as the
+ * slide's own image, so it is the same decoded picture from memory, not a
+ * second load. A video or text slide gets the plain white frame.
+ */
+export function SlideStill({ slide }: { slide: Slide }) {
+  const { uri, source, onError } = useSlideImage(slide);
+  const isHeroImage = Boolean(slide.image) && slide.bullets.length === 0 && !isVideoUri(uri);
+
+  return (
+    <View style={[styles.card, styles.heroCard]}>
+      {isHeroImage ? (
+        <View style={styles.heroImageFrame}>
+          {Platform.OS === 'web' && uri ? (
+            <img src={uri} alt="" style={webHeroImageStyle} onError={onError} />
+          ) : (
+            <ExpoImage
+              source={source}
+              style={styles.heroImage}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              allowDownscaling={false}
+              onError={onError}
+            />
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function SlideCard({ slide, isActive = true, onZoomChange }: SlideCardProps) {
-  const { width, height } = useWindowDimensions();
   const shouldShowHeroImage = Boolean(slide.image) && slide.bullets.length === 0;
   const isWeb = Platform.OS === 'web';
-  const isLandscape = width > height;
   const { uri: imageUri, source: imageSource, onError: onImageError } = useSlideImage(slide);
   const isVideo = isVideoUri(imageUri);
-  const heroGradientHeight = isWeb ? 260 : 180;
-  const showMobileEdgeShadow = !isWeb;
 
   if (shouldShowHeroImage) {
     return (
@@ -256,56 +284,8 @@ export function SlideCard({ slide, isActive = true, onZoomChange }: SlideCardPro
             />
           )}
         </View>
-
-        {showMobileEdgeShadow ? (
-          <View pointerEvents="none" style={styles.heroEdgeShadow}>
-            <Svg width="100%" height="100%" preserveAspectRatio="none">
-              <Defs>
-                <LinearGradient id="callSlideLeftShadow" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0" stopColor="#020617" stopOpacity={0.12} />
-                  <Stop offset="1" stopColor="#020617" stopOpacity={0} />
-                </LinearGradient>
-                <LinearGradient id="callSlideRightShadow" x1="1" y1="0" x2="0" y2="0">
-                  <Stop offset="0" stopColor="#020617" stopOpacity={0.12} />
-                  <Stop offset="1" stopColor="#020617" stopOpacity={0} />
-                </LinearGradient>
-                <LinearGradient id="callSlideTopShadow" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor="#020617" stopOpacity={0.12} />
-                  <Stop offset="1" stopColor="#020617" stopOpacity={0} />
-                </LinearGradient>
-                <LinearGradient id="callSlideBottomEdgeShadow" x1="0" y1="1" x2="0" y2="0">
-                  <Stop offset="0" stopColor="#020617" stopOpacity={0.14} />
-                  <Stop offset="1" stopColor="#020617" stopOpacity={0} />
-                </LinearGradient>
-              </Defs>
-              {isLandscape ? (
-                <>
-                  <Rect x="0" y="0" width="14%" height="100%" fill="url(#callSlideLeftShadow)" />
-                  <Rect x="86%" y="0" width="14%" height="100%" fill="url(#callSlideRightShadow)" />
-                </>
-              ) : (
-                <>
-                  <Rect x="0" y="0" width="100%" height="14%" fill="url(#callSlideTopShadow)" />
-                  <Rect x="0" y="84%" width="100%" height="16%" fill="url(#callSlideBottomEdgeShadow)" />
-                </>
-              )}
-            </Svg>
-          </View>
-        ) : null}
-
-        <View pointerEvents="none" style={[styles.heroBottomGradient, { height: heroGradientHeight }]}>
-          <Svg width="100%" height="100%" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id="callSlideBottomGradient" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#020617" stopOpacity={0} />
-                <Stop offset="0.42" stopColor="#020617" stopOpacity={isWeb ? 0.06 : 0.02} />
-                <Stop offset="0.74" stopColor="#020617" stopOpacity={isWeb ? 0.36 : 0.08} />
-                <Stop offset="1" stopColor="#020617" stopOpacity={isWeb ? 0.76 : 0.16} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#callSlideBottomGradient)" />
-          </Svg>
-        </View>
+        {/* No shadow here: the call screen draws one fixed shade along the
+            bottom (SlideViewer), so it doesn't slide or resize with the slide. */}
       </View>
     );
   }
@@ -350,6 +330,11 @@ export function SlideCard({ slide, isActive = true, onZoomChange }: SlideCardPro
               source={imageSource}
               style={styles.image}
               contentFit="cover"
+              // Kept in memory and never re-decoded on a resize, like the hero
+              // image (ZoomableImage): a rotation resizes the view, and a
+              // reload then would flash.
+              cachePolicy="memory-disk"
+              allowDownscaling={false}
               onError={onImageError}
             />
           )
@@ -435,18 +420,5 @@ const styles = StyleSheet.create({
   heroImage: {
     width: '100%',
     height: '100%',
-  },
-  heroBottomGradient: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  heroEdgeShadow: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
   },
 });
