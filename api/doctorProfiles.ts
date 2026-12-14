@@ -4,6 +4,7 @@ import axios from '@/config/axios';
 import {
   discardDoctorProfile,
   enqueueDoctorProfile,
+  forgetSyncedDoctorProfiles,
   getLocalDoctorProfiles,
   subscribeDoctorProfileOutbox,
   syncDoctorProfileNow,
@@ -399,8 +400,30 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
 
   const local = useLocalDoctorProfiles(userId);
 
+  // DINFO-DATA-006: a synced copy the server no longer has (its profile was
+  // deleted there) — the server's list, fetched AFTER that copy synced, says
+  // the doctor is not filled. Such copies stop counting and are dropped.
+  const gone = useMemo(() => {
+    const fetchedAt = query.dataUpdatedAt;
+    if (!query.data || !fetchedAt) return [] as LocalDoctorProfile[];
+    const serverFilled = new Map(query.data.map((row) => [pmdcKey(row.pmdcNumber), Boolean(row.filled)]));
+    return local.filter((entry) => {
+      if (entry.syncedAt == null) return false;
+      const synced = Date.parse(entry.syncedAt);
+      if (!Number.isFinite(synced) || fetchedAt <= synced) return false;
+      return serverFilled.get(pmdcKey(entry.profile.pmdcNumber)) === false;
+    });
+  }, [query.data, query.dataUpdatedAt, local]);
+
+  useEffect(() => {
+    if (gone.length) void forgetSyncedDoctorProfiles(gone.map((entry) => entry.clientLocalId));
+  }, [gone]);
+
   const data = useMemo<AssignedDoctor[]>(() => {
-    const localByPmdc = new Map(local.map((entry) => [pmdcKey(entry.profile.pmdcNumber), entry]));
+    const dropped = new Set(gone);
+    const localByPmdc = new Map(
+      local.filter((entry) => !dropped.has(entry)).map((entry) => [pmdcKey(entry.profile.pmdcNumber), entry]),
+    );
 
     const rows = (query.data ?? []).map((row) => {
       const entry = localByPmdc.get(pmdcKey(row.pmdcNumber));
@@ -425,7 +448,7 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
       if (left.filled && fillTime(left) !== fillTime(right)) return fillTime(right) - fillTime(left);
       return String(left.doctorName ?? '').localeCompare(String(right.doctorName ?? ''));
     });
-  }, [query.data, local]);
+  }, [query.data, local, gone]);
 
   const filled = data.filter((row) => row.filled).length;
   return { ...query, data, meta: { assigned: data.length, filled } };
