@@ -173,6 +173,12 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
   const sites = visibleSites(form);
 
   // ---- master lists -------------------------------------------------------
+  // DINFO-BR-019: Speciality from the server's specialty table (kept offline
+  // with the other master lists); the built-in list only until it has loaded.
+  const specialityNames = useMemo(() => {
+    const names = (masterQuery.data?.specialities ?? []).map((entry) => entry.name).filter(Boolean);
+    return names.length ? names : DOCTOR_SPECIALITIES;
+  }, [masterQuery.data?.specialities]);
 
   const cities = useMemo(() => {
     const names = (masterQuery.data?.cities ?? []).map((city) => city.name).filter(Boolean);
@@ -668,7 +674,7 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
     return [
       <Field key="speciality" name={key('speciality')} label="Speciality" required error={err(key('speciality'))}>
         <SelectField
-          options={DOCTOR_SPECIALITIES}
+          options={specialityNames}
           value={site.speciality}
           onChange={(next) => updateSite(index, { speciality: next })}
           placeholder="Select an option"

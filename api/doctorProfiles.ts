@@ -195,6 +195,8 @@ export interface ProfileMaster {
   cities: { id: number; name: string }[];
   hospitals: { id: number; name: string; cityId: number }[];
   pharma: { id: number; name: string }[];
+  /** DINFO-BR-019: the Speciality choices, from the server's specialty table. */
+  specialities: { id: number; name: string }[];
 }
 
 interface AssignedResponse {
@@ -253,6 +255,8 @@ const getMaster = async (): Promise<ProfileMaster> => {
     cities: response.data?.cities ?? [],
     hospitals: response.data?.hospitals ?? [],
     pharma: response.data?.pharma ?? [],
+    // An older server sends none; the form then uses its built-in list.
+    specialities: response.data?.specialities ?? [],
   };
 };
 
