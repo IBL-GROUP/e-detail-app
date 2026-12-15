@@ -50,7 +50,7 @@ export function AppHeader({
           source={require('@/assets/logo/OneForce_emblem.svg')}
           style={styles.logo}
           contentFit="contain"
-          accessibilityLabel="OneForce"
+          accessibilityLabel="ONEForce"
         />
 
         <View style={styles.titleBlock}>
