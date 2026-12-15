@@ -142,6 +142,9 @@ export default function DoctorProfiles() {
       <FlatList
         data={visibleDoctors}
         keyExtractor={(doctor) => `${doctor.doctorId}-${doctor.pmdcNumber}`}
+        // Pull down to re-download the list (also re-checks phone copies, DINFO-DATA-006).
+        refreshing={assignedQuery.isRefetching}
+        onRefresh={() => void assignedQuery.refetch()}
         renderItem={({ item }) => (
           <AssignedDoctorCard
             doctor={item}

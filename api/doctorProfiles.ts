@@ -407,6 +407,8 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
   const local = useLocalDoctorProfiles(userId);
 
   // DINFO-DATA-006: synced copies the server no longer has (deleted there).
+  // Keyed on dataUpdatedAt too: a re-download that returns the same list keeps
+  // the same data object (structural sharing), so data alone would never re-check.
   const gone = useMemo(
     () =>
       staleSyncedCopies(
@@ -414,7 +416,8 @@ export const useAssignedDoctors = (mieId?: string, userId?: string) => {
         query.data,
         assignedRequestedAt.get(String(mieId)),
       ),
-    [query.data, local, mieId],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query.data, query.dataUpdatedAt, local, mieId],
   );
 
   useEffect(() => {
