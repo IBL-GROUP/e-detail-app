@@ -117,7 +117,7 @@ export function AnimatedForceLogo({ width = 216 }: { width?: number }) {
       style={{ width, height }}
       accessible
       accessibilityRole="image"
-      accessibilityLabel="OneForce"
+      accessibilityLabel="ONEForce"
     >
       <Image
         source={require('@/assets/logo/OneForce_wordmark.svg')}
