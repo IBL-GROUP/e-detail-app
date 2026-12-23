@@ -111,10 +111,15 @@ export const postCall = async (
 };
 
 /** Flush a batch of queued calls; returns per-item results (partial success ok). */
+// CALL-API-001: a call batch waits up to 60 s for the server's answer, not the
+// default 30 s. A batch the server saved after the phone stopped waiting stays
+// queued and is sent again, so the queue never moves on (prod, Dec 2026).
+const CALL_BATCH_TIMEOUT_MS = 60_000;
+
 export const postCallsBatch = async (
   calls: BatchCallItem[],
 ): Promise<BatchCallResponse> => {
-  return postCompressed<BatchCallResponse>('/calls/batch', { calls });
+  return postCompressed<BatchCallResponse>('/calls/batch', { calls }, { timeout: CALL_BATCH_TIMEOUT_MS });
 };
 
 /** Doctor ids this rep has RECORDED a call for today (from call_tracking). */

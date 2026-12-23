@@ -64,7 +64,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | AUTH-SEC-001 | Implemented | Plaintext passwords are never written to plain app storage. The one exception is a queued… | [auth.md](../domains/auth.md) | `lib/auth/pendingPasswordChange.ts`, `lib/offline/offlineAuth.ts` | AUTH-TC-010 |
 | AUTH-SEC-002 | Implemented | The offline placeholder token is never sent to the API. | [auth.md](../domains/auth.md) | `config/axios.ts`, `lib/auth/tokenStore.ts` | AUTH-TC-005 |
 | AUTH-SEC-003 | Implemented | Credentials typed for an offline sign-in are held in memory only, and are cleared on upgr… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-005 |
-| CALL-API-001 | Implemented | Queued calls upload through POST /calls/batch, at most 50 per request, oldest first. The … | [calls.md](../domains/calls.md) | `lib/offline/outbox.ts`, `api/calls.ts` | CALL-TC-011 |
+| CALL-API-001 | Implemented | Queued calls upload through POST /calls/batch, at most 25 per request (50 until 1.0.36), … | [calls.md](../domains/calls.md) | `lib/offline/outbox.ts`, `api/calls.ts` | CALL-TC-011 |
 | CALL-API-002 | Implemented | Retry policy. A per-item 4xx counts as a rejection, and after 5 rejections the row is rem… | [calls.md](../domains/calls.md) | `lib/offline/outbox.ts`, `providers/OutboxProvider.tsx` | CALL-TC-012 |
 | CALL-API-003 | Implemented | After a successful upload the app refreshes the cached doctor summary, completed ids, mon… | [calls.md](../domains/calls.md) | `providers/OutboxProvider.tsx` | CALL-TC-011 |
 | CALL-BR-001 | Implemented | An arrival is "within vicinity" when the rep is within 50 m of the doctor's day or evenin… | [calls.md](../domains/calls.md) | `lib/location/distance.ts`, `views/planned-calls/call-screen/index.tsx` | CALL-TC-004 |
@@ -237,7 +237,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Known gaps and open questions
 
-62 recorded, 60 open. Each needs a decision from its owner. Resolve it in its spec, then regenerate.
+62 recorded, 59 open. Each needs a decision from its owner. Resolve it in its spec, then regenerate.
 
 | Gap | Status | Observation | Spec |
 |---|---|---|---|
@@ -295,7 +295,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | SECR-GAP-005 | Open | Separation between reps on a shared phone is partial. Some local data is not filtered by rep: call merges (CALL-GAP-004), patients (PAT-GAP… | [security.md](../standards/security.md) |
 | SECR-GAP-006 | Open | Session token and credential hash are stored in plain files (AUTH-GAP-002). | [security.md](../standards/security.md) |
 | SECR-GAP-007 | Open | Data screens are reachable by deep link without their permission, and the endpoints do not check permission codes (PERM-GAP-001). | [security.md](../standards/security.md) |
-| SYNC-GAP-001 | Open | The stale check compares the server's workdayDate with the device's local date. A device clock or time zone that differs from the server's … | [sync.md](../domains/sync.md) |
+| SYNC-GAP-001 | Resolved | The stale check compares the server's workdayDate with the device's local date. A device clock or time zone that differs from the server's … | [sync.md](../domains/sync.md) |
 | SYNC-GAP-002 | Open | doctors, unplannedDoctors and forcing in /sync/daily have no fallback, so if the backend omits one the whole sync fails. The imageUrls fiel… | [sync.md](../domains/sync.md) |
 | SYNC-GAP-003 | Resolved | Neither the background task nor runSync flushes the upload queues, so queued calls upload only while the app is open. Confirm whether the o… | [sync.md](../domains/sync.md) |
 | SYNC-GAP-004 | Open | /doctor/planned-all puts every rep's planned list on every phone, behind the shared app key (see AUTH-GAP-001). Confirm this is acceptable … | [sync.md](../domains/sync.md) |
