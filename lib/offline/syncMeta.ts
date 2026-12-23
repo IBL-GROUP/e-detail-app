@@ -20,6 +20,22 @@ export interface SyncMeta {
 
 const EMPTY: SyncMeta = { lastSyncedFor: null, lastSyncedAt: null };
 
+/**
+ * SYNC-FR-002 (b): the day the new-day catch-up already ran for a user, kept on
+ * the device so it runs once a day, the first time the app is open and online
+ * that day — not again after an app restart.
+ */
+const DAY_SYNC_KEY = 'day-auto-sync';
+
+export async function dayCatchupRan(userId: string, day: string): Promise<boolean> {
+  const done = await readJson<{ userId: string; day: string }>(DAY_SYNC_KEY);
+  return done?.userId === userId && done?.day === day;
+}
+
+export async function markDayCatchup(userId: string, day: string): Promise<void> {
+  await writeJson(DAY_SYNC_KEY, { userId, day });
+}
+
 /** Local workday as YYYY-MM-DD. */
 export function todayWorkday(date = new Date()): string {
   const yyyy = date.getFullYear();
