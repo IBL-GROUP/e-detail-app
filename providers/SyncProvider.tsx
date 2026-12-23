@@ -18,7 +18,7 @@ import {
   type ContentCacheState,
 } from '@/lib/offline/imageCache';
 import { watchFreezes, type SyncProgress } from '@/lib/offline/syncProgress';
-import { getSyncMeta, todayWorkday } from '@/lib/offline/syncMeta';
+import { dayCatchupRan, getSyncMeta, markDayCatchup, todayWorkday } from '@/lib/offline/syncMeta';
 import { contentLogFields, runSync } from '@/lib/offline/runSync';
 import { getServerSyncVersion, measurePhoneSpeed } from '@/api/sync';
 import { isCallOpen } from '@/lib/offline/callActive';
@@ -107,12 +107,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // Guards the auto catch-up so a failing sync doesn't retry in a tight loop.
   // Re-armed only when connectivity returns (offline -> online).
   const autoSyncAttemptedRef = useRef(false);
-  // SYNC-FR-002 (b), SYNC-GAP-001: the device day on which a catch-up succeeded
-  // but the data was still "not for today" — the phone's date or time zone
-  // differs from the server's workday. The catch-up then waits for the device's
-  // date to change: re-running it only repeats the same answer, which looped
-  // up to 4,948 times a day on prod (Dec 2026).
-  const dayMismatchForRef = useRef<string | null>(null);
   const wasOnlineRef = useRef(true);
   // The user id we've already run a login/app-open sync for this process, so we
   // pull fresh data once per user without re-syncing on every render.
@@ -199,6 +193,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       autoSyncAttemptedRef.current = false;
       return;
     }
+    // The day's catch-up has run once it reaches the network (SYNC-FR-002 b).
+    if (source === 'stale_catchup' && user?.userId != null) {
+      void markDayCatchup(String(user.userId), todayWorkday());
+    }
     setStatus('syncing');
     setProgress(null);
     const startedAt = Date.now();
@@ -276,14 +274,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       void flushUsage();
       // And to fetch this month's Analytics, so that screen works offline too.
       prefetchAnalytics(mieId);
-      // Re-arm the day catch-up below. It used to stay spent after the first
-      // success, so an app left open overnight never pulled the next day's
-      // data and sat on yesterday's until it was restarted.
-      autoSyncAttemptedRef.current = false;
-      // ...unless the data is still not for the device's today: then the
-      // server's day and the phone's differ, and another catch-up would get
-      // the same data (SYNC-FR-002 b).
-      dayMismatchForRef.current = meta.lastSyncedFor === todayWorkday() ? null : todayWorkday();
+      // Any sync that worked gives the day its data: the day catch-up below is
+      // then done for today (SYNC-FR-002 b).
+      if (user?.userId != null) void markDayCatchup(String(user.userId), todayWorkday());
     } catch (error) {
       console.warn('[sync] failed', error);
       setStatus('error');
@@ -333,25 +326,29 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     syncNow,
   ]);
 
-  // App-open catch-up + auto-sync on reconnect: if signed in and online but the
-  // cached data isn't for today, sync. This is the real guarantee for a rep who
-  // opens the app at 8 AM after the device was off all night.
+  // SYNC-FR-002 (b): the new-day catch-up. Once a day per rep: the first time
+  // the app is open and online that day with data not for today. It never runs
+  // again that day — not after it succeeds, not after it fails, not after an
+  // app restart (the day is kept on the device). It used to re-arm after every
+  // success, and a phone whose date differed from the server's synced every
+  // two seconds, up to 4,948 times a day (prod, Dec 2026). A rep can still
+  // sync from Settings at any time.
   useEffect(() => {
     if (
-      isHydrated &&
-      isAuthenticated &&
-      isOnline &&
-      isStale &&
-      status !== 'syncing' &&
-      !autoSyncAttemptedRef.current &&
-      dayMismatchForRef.current !== todayWorkday()
-    ) {
-      // Fire at most once until it succeeds or connectivity is regained, so a
-      // failing sync (e.g. server unreachable) can't loop.
-      autoSyncAttemptedRef.current = true;
-      void syncNow('stale_catchup');
-    }
-  }, [isHydrated, isAuthenticated, isOnline, isStale, status, syncNow]);
+      !isHydrated ||
+      !isAuthenticated ||
+      !isOnline ||
+      !isStale ||
+      status === 'syncing' ||
+      autoSyncAttemptedRef.current ||
+      user?.userId == null
+    ) return;
+    autoSyncAttemptedRef.current = true;
+    const uid = String(user.userId);
+    void dayCatchupRan(uid, todayWorkday()).then((ran) => {
+      if (!ran) void syncNow('stale_catchup');
+    });
+  }, [isHydrated, isAuthenticated, isOnline, isStale, status, syncNow, user?.userId]);
 
   // SYNC-FR-019: the server's data changed. Coming back to the app on the same
   // day used to keep the morning's data until the app was closed, so a backend
