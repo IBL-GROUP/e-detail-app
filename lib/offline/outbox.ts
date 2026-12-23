@@ -27,7 +27,8 @@ import { initCallLedger, markLocalCallSynced, recordLocalCall } from './callLedg
  */
 
 // Flush at most this many rows per batch request.
-const FLUSH_BATCH_SIZE = 50;
+// CALL-API-001: 25 calls a request, so each answer comes well inside the wait.
+const FLUSH_BATCH_SIZE = 25;
 // A call the server keeps REJECTING (e.g. an invalid/stale doctor id) is dropped
 // after this many attempts so it can't block the queue forever.
 //

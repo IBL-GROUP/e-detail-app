@@ -107,6 +107,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // Guards the auto catch-up so a failing sync doesn't retry in a tight loop.
   // Re-armed only when connectivity returns (offline -> online).
   const autoSyncAttemptedRef = useRef(false);
+  // SYNC-FR-002 (b), SYNC-GAP-001: the device day on which a catch-up succeeded
+  // but the data was still "not for today" — the phone's date or time zone
+  // differs from the server's workday. The catch-up then waits for the device's
+  // date to change: re-running it only repeats the same answer, which looped
+  // up to 4,948 times a day on prod (Dec 2026).
+  const dayMismatchForRef = useRef<string | null>(null);
   const wasOnlineRef = useRef(true);
   // The user id we've already run a login/app-open sync for this process, so we
   // pull fresh data once per user without re-syncing on every render.
@@ -274,6 +280,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       // success, so an app left open overnight never pulled the next day's
       // data and sat on yesterday's until it was restarted.
       autoSyncAttemptedRef.current = false;
+      // ...unless the data is still not for the device's today: then the
+      // server's day and the phone's differ, and another catch-up would get
+      // the same data (SYNC-FR-002 b).
+      dayMismatchForRef.current = meta.lastSyncedFor === todayWorkday() ? null : todayWorkday();
     } catch (error) {
       console.warn('[sync] failed', error);
       setStatus('error');
@@ -333,7 +343,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       isOnline &&
       isStale &&
       status !== 'syncing' &&
-      !autoSyncAttemptedRef.current
+      !autoSyncAttemptedRef.current &&
+      dayMismatchForRef.current !== todayWorkday()
     ) {
       // Fire at most once until it succeeds or connectivity is regained, so a
       // failing sync (e.g. server unreachable) can't loop.

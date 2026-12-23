@@ -467,7 +467,7 @@
     "/calls/batch": {
       "post": {
         "operationId": "postCallsBatch",
-        "summary": "Upload queued call phases (≤ 50); per-item results",
+        "summary": "Upload queued call phases (≤ 25 from app 1.0.36, ≤ 50 before); per-item results",
         "x-requirements": [
           "CALL-API-001",
           "CALL-API-002",

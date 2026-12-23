@@ -101,7 +101,7 @@ Operations `postCallsBatch`, `getCompletedDoctorIds`, `getCallNotes`, `getDoctor
 
 | ID | Requirement | Status | Implementation | Verification |
 |---|---|---|---|---|
-| CALL-API-001 | Queued calls upload through `POST /calls/batch`, at most 50 per request, oldest first. The server answers per item, and partial success is allowed. | Implemented | `lib/offline/outbox.ts`, `api/calls.ts` | CALL-TC-011 |
+| CALL-API-001 | Queued calls upload through `POST /calls/batch`, at most 25 per request (50 until 1.0.36), oldest first, and the app waits up to 60 s for the answer (not the default 30 s). After a full batch the next one goes at once. The server answers per item, and partial success is allowed. (Dec 2026: a batch the server saved after the phone stopped waiting stayed queued and was sent again, so a rep's queue never moved on.) | Implemented | `lib/offline/outbox.ts`, `api/calls.ts` | CALL-TC-011 |
 | CALL-API-002 | Retry policy. A per-item 4xx counts as a rejection, and after 5 rejections the row is removed from the queue. A 5xx, a missing `status` (older backend) or a transport failure keeps the row indefinitely without counting. There is no backoff. A flush runs after each new record, on app start, on reconnect, when a server token becomes available, and on manual Sync. Only one flush runs at a time. | Implemented | `lib/offline/outbox.ts`, `providers/OutboxProvider.tsx` | CALL-TC-012 |
 | CALL-API-003 | After a successful upload the app refreshes the cached doctor summary, completed ids, monthly totals, engagement and doctor lists. | Implemented | `providers/OutboxProvider.tsx` | CALL-TC-011 |
 

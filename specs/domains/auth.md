@@ -73,7 +73,7 @@ Operations `login`, `getOfflineUsers` and `changePassword` in [openapi.json](../
 
 | ID | Requirement | Status | Implementation | Verification |
 |---|---|---|---|---|
-| AUTH-API-001 | Every request carries `X-Client: e-detail-app` and `X-App-Version`. Requests carry `Authorization: Bearer <token>` when a server token exists. Default timeout is 30 s. | Implemented | `config/axios.ts` | AUTH-TC-001 |
+| AUTH-API-001 | Every request carries `X-Client: e-detail-app` and `X-App-Version`. Requests carry `Authorization: Bearer <token>` when a server token exists. Default timeout is 30 s; call batch uploads wait 60 s (CALL-API-001). | Implemented | `config/axios.ts` | AUTH-TC-001 |
 | AUTH-API-002 | The API base URL is `EXPO_PUBLIC_API_BASE_URL` for deployed builds. In development it is derived from the Metro host (Android emulator: `10.0.2.2`), falling back to `EXPO_PUBLIC_NATIVE_API_BASE_URL` / `EXPO_PUBLIC_LOCAL_API_BASE_URL`. | Implemented | `config/api-base-url.ts` | AUTH-TC-001 |
 
 ## 8. Error Handling
