@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import { APP_VERSION_WITH_BUILD } from '@/lib/appVersion';
 import type { BacklogCall, CallSyncState, SyncBacklog } from '@/lib/offline/useSyncBacklog';
-import { requeueCall } from '@/lib/offline/outbox';
+import { requeueCall, type UploadProgress } from '@/lib/offline/outbox';
+import { formatBytes, useUploadProgress } from '@/lib/offline/useUploadProgress';
 import { useOutbox } from '@/providers/OutboxProvider';
 import { useSync } from '@/providers/SyncProvider';
 import { CALL_KIND_LABELS, tallyKeyForStoredKind } from '@/views/planned-calls/callTypes';
@@ -180,6 +181,7 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
   const isWide = width >= 760;
   const { lastSyncedAt, isOnline, status, syncNow, content, isFetchingContent, downloadContent } = useSync();
   const { flushNow } = useOutbox();
+  const upload = useUploadProgress();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
@@ -368,6 +370,8 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
                 </Text>
               </View>
 
+              {upload ? <UploadBar progress={upload} /> : null}
+
               {pendingPatients.length > 0 ? (
                 <View style={styles.patientList}>
                   {pendingPatients.map((p) => (
@@ -466,7 +470,75 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
   );
 }
 
+/**
+ * SYNC-FR-020: the call upload as it runs — a bar of calls sent out of those
+ * queued, and the data sent so far — then how it ended, for a few seconds.
+ */
+function UploadBar({ progress }: { progress: UploadProgress }) {
+  const { total, sent, failed, bytes, done, error } = progress;
+  const handled = Math.min(total, sent + failed);
+  const pct = total > 0 ? Math.round((handled / total) * 100) : 0;
+  const tone = error && done ? Colors.danger : done ? Colors.success : Colors.primary;
+  const title = done
+    ? error
+      ? `Upload stopped: ${sent} of ${total} sent`
+      : `Upload finished: ${sent} of ${total} sent`
+    : `Uploading calls: ${sent} of ${total} sent`;
+  return (
+    <View style={styles.uploadBox}>
+      <View style={styles.uploadHead}>
+        <Text style={[styles.uploadTitle, { color: tone }]}>{title}</Text>
+        <Text style={styles.uploadPct}>{pct}%</Text>
+      </View>
+      <View style={styles.uploadTrack}>
+        <View style={[styles.uploadFill, { width: `${pct}%`, backgroundColor: tone }]} />
+      </View>
+      <Text style={styles.uploadMeta}>
+        {`${formatBytes(bytes)} sent${failed ? ` · ${failed} not accepted` : ''}${error ? ` · ${error}` : ''}`}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  uploadBox: {
+    gap: 6,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  uploadHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  uploadTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  uploadPct: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+  uploadTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.border,
+    overflow: 'hidden',
+  },
+  uploadFill: {
+    height: 8,
+    borderRadius: 4,
+  },
+  uploadMeta: {
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
   backdrop: {
     flex: 1,
     backgroundColor: Colors.background,
