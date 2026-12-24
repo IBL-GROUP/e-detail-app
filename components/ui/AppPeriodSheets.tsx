@@ -212,8 +212,11 @@ export function AppDayRangeSheet({
   triggerTextStyle,
 }: AppDayRangeSheetProps) {
   const [open, setOpen] = useState(false);
-  // First tap of a new range; the second tap closes it.
-  const [pendingFrom, setPendingFrom] = useState<number | null>(null);
+  // The choice in the sheet, applied only by Apply (user, 24 Dec 2026: one
+  // day needed two taps and closed the sheet with no way to confirm).
+  const [draft, setDraft] = useState<{ from: number; to: number }>({ from: fromDay, to: toDay });
+  // The next tap starts a new choice, or (after one day) ends a range.
+  const [awaitingEnd, setAwaitingEnd] = useState(false);
 
   const limit = maxDate ?? new Date();
   const total = daysInMonth(year, month);
@@ -223,24 +226,33 @@ export function AppDayRangeSheet({
       ? limit.getDate()
       : total;
 
+  // One tap = that day; a second tap = the range between them; a third starts again.
   const handleDay = (day: number) => {
-    if (pendingFrom == null) {
-      setPendingFrom(day);
+    if (awaitingEnd) {
+      setDraft({ from: Math.min(draft.from, day), to: Math.max(draft.from, day) });
+      setAwaitingEnd(false);
       return;
     }
+    setDraft({ from: day, to: day });
+    setAwaitingEnd(true);
+  };
 
-    const start = Math.min(pendingFrom, day);
-    const end = Math.max(pendingFrom, day);
-    setPendingFrom(null);
-    onChange(start, end);
+  const apply = () => {
+    setAwaitingEnd(false);
+    onChange(draft.from, draft.to);
     setOpen(false);
   };
+
+  const monthName = MONTHS_SHORT[month];
+  const chosen =
+    draft.from === draft.to ? `${draft.from} ${monthName}` : `${draft.from} – ${draft.to} ${monthName}`;
 
   return (
     <>
       <Pressable
         onPress={() => {
-          setPendingFrom(null);
+          setDraft({ from: fromDay, to: toDay });
+          setAwaitingEnd(false);
           setOpen(true);
         }}
         style={({ pressed }) => [
@@ -263,18 +275,16 @@ export function AppDayRangeSheet({
         onClose={() => setOpen(false)}
       >
         <Text style={styles.hint}>
-          {pendingFrom == null
-            ? 'Tap the first day of the range.'
-            : `From ${pendingFrom} — now tap the last day.`}
+          <Text style={styles.hintStrong}>Selected: {chosen}</Text>
+          {awaitingEnd ? '  ·  tap another day for a range' : '  ·  tap a day to change'}
         </Text>
 
         <ScrollView style={styles.dayScroll} showsVerticalScrollIndicator={false}>
           <View style={styles.dayGrid}>
             {Array.from({ length: total }, (_, index) => index + 1).map((day) => {
               const blocked = day > lastSelectable;
-              const inRange =
-                pendingFrom == null && day >= fromDay && day <= toDay;
-              const isPending = pendingFrom === day;
+              const isEnd = day === draft.from || day === draft.to;
+              const inRange = !isEnd && day > draft.from && day < draft.to;
 
               return (
                 <Pressable
@@ -283,14 +293,16 @@ export function AppDayRangeSheet({
                   onPress={() => handleDay(day)}
                   style={[
                     styles.dayCell,
-                    (inRange || isPending) && styles.cellSelected,
+                    inRange && styles.cellInRange,
+                    isEnd && styles.cellSelected,
                     blocked && styles.disabled,
                   ]}
                 >
                   <Text
                     style={[
                       styles.dayText,
-                      (inRange || isPending) && styles.cellTextSelected,
+                      inRange && styles.cellTextInRange,
+                      isEnd && styles.cellTextSelected,
                     ]}
                   >
                     {day}
@@ -301,16 +313,23 @@ export function AppDayRangeSheet({
           </View>
         </ScrollView>
 
-        <Pressable
-          onPress={() => {
-            setPendingFrom(null);
-            onChange(1, lastSelectable);
-            setOpen(false);
-          }}
-          style={styles.resetButton}
-        >
-          <Text style={styles.resetText}>Whole month to date</Text>
-        </Pressable>
+        <View style={styles.sheetActions}>
+          <Pressable
+            onPress={() => {
+              setDraft({ from: 1, to: lastSelectable });
+              setAwaitingEnd(false);
+            }}
+            style={({ pressed }) => [styles.resetButton, pressed && styles.triggerPressed]}
+          >
+            <Text style={styles.resetText}>Whole month to date</Text>
+          </Pressable>
+          <Pressable
+            onPress={apply}
+            style={({ pressed }) => [styles.applyButton, pressed && styles.triggerPressed]}
+          >
+            <Text style={styles.applyText}>Apply</Text>
+          </Pressable>
+        </View>
       </Sheet>
     </>
   );
@@ -435,12 +454,38 @@ const styles = StyleSheet.create({
   cellTextSelected: {
     color: Colors.textOnDark,
   },
+  cellInRange: {
+    backgroundColor: Colors.primaryLight,
+    borderColor: Colors.primaryLight,
+  },
+  cellTextInRange: {
+    color: Colors.primary,
+  },
+  hintStrong: {
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 4,
+  },
+  applyButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 36,
+    borderRadius: 999,
+    backgroundColor: Colors.primary,
+  },
+  applyText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textOnDark,
+  },
   disabled: {
     opacity: 0.35,
   },
   resetButton: {
-    alignSelf: 'center',
-    marginTop: 4,
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderRadius: 999,
