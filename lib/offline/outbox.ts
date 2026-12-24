@@ -109,12 +109,18 @@ export interface UploadProgress {
   bytes: number;
   done: boolean;
   error: string | null;
+  /** The calls in the request on its way now, in the order they are sent. */
+  sending: string[];
+  /** When that request started (ms), to pace the count while it is out. */
+  sendingSince: number | null;
+  /** When this upload run started (ms): tells one run from the next. */
+  startedAt: number;
 }
 let progress: UploadProgress | null = null;
 let batchBytes = 0;
 let failedCalls = new Set<string>();
 const progressListeners = new Set<(p: UploadProgress | null) => void>();
-const DONE_SHOWN_MS = 4_000;
+const DONE_SHOWN_MS = 5_000;
 
 function emitProgress() {
   const snapshot = progress ? { ...progress, bytes: progress.bytes + batchBytes } : null;
@@ -237,7 +243,7 @@ export async function flushOutbox(): Promise<void> {
   if (owner && !isFlushing) {
     const total = (await getQueuedCallIds()).size;
     if (total > 0 && (await NetInfo.fetch()).isConnected) {
-      progress = { total, sent: 0, failed: 0, bytes: 0, done: false, error: null };
+      progress = { total, sent: 0, failed: 0, bytes: 0, done: false, error: null, sending: [], sendingSince: null, startedAt: Date.now() };
       batchBytes = 0;
       failedCalls = new Set();
       emitProgress();
@@ -283,14 +289,25 @@ async function flushOutboxPass(): Promise<void> {
     let response;
     try {
       batchBytes = 0;
+      if (progress) {
+        progress.sending = [...new Set(items.map((item) => String(item.client_call_id)))];
+        progress.sendingSince = Date.now();
+        emitProgress();
+      }
       response = await postCallsBatch(items, (sentBytes) => {
         batchBytes = sentBytes;
         emitProgress();
       });
-      if (progress) progress.bytes += batchBytes;
+      if (progress) {
+        progress.bytes += batchBytes;
+        progress.sending = [];
+        progress.sendingSince = null;
+      }
       batchBytes = 0;
     } catch (error: any) {
       if (progress) {
+        progress.sending = [];
+        progress.sendingSince = null;
         progress.bytes += batchBytes;
         progress.error = String(error?.message ?? 'upload failed').slice(0, 120);
       }

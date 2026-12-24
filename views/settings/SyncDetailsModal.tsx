@@ -16,7 +16,7 @@ import { Colors } from '@/constants/theme';
 import { APP_VERSION_WITH_BUILD } from '@/lib/appVersion';
 import type { BacklogCall, CallSyncState, SyncBacklog } from '@/lib/offline/useSyncBacklog';
 import { requeueCall, type UploadProgress } from '@/lib/offline/outbox';
-import { formatBytes, useUploadProgress } from '@/lib/offline/useUploadProgress';
+import { formatBytes, useShownSent, useUploadProgress } from '@/lib/offline/useUploadProgress';
 import { useOutbox } from '@/providers/OutboxProvider';
 import { useSync } from '@/providers/SyncProvider';
 import { CALL_KIND_LABELS, tallyKeyForStoredKind } from '@/views/planned-calls/callTypes';
@@ -89,10 +89,13 @@ function CallRow({
   entry,
   onRetry,
   retrying,
+  sending = false,
 }: {
   entry: BacklogCall;
   onRetry: (entry: BacklogCall) => void;
   retrying: boolean;
+  /** In the request on its way to the server now (SYNC-FR-020). */
+  sending?: boolean;
 }) {
   const { call } = entry;
   const kind = tallyKeyForStoredKind(call.institution_call_type);
@@ -160,6 +163,11 @@ function CallRow({
             </>
           )}
         </Pressable>
+      ) : sending ? (
+        <View style={[styles.badge, { backgroundColor: Colors.primaryLight }]}>
+          <ActivityIndicator size="small" color={Colors.primary} style={styles.sendingSpinner} />
+          <Text style={[styles.badgeText, { color: Colors.primary }]}>Sending…</Text>
+        </View>
       ) : (
         <StateBadge state={entry.state} />
       )}
@@ -458,6 +466,7 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
                       entry={entry}
                       onRetry={(target) => void handleRetry(target)}
                       retrying={retryingId === entry.id}
+                      sending={Boolean(upload?.sending.includes(entry.id))}
                     />
                   ))}
                 </View>
@@ -476,14 +485,16 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
  */
 function UploadBar({ progress }: { progress: UploadProgress }) {
   const { total, sent, failed, bytes, done, error } = progress;
-  const handled = Math.min(total, sent + failed);
-  const pct = total > 0 ? Math.round((handled / total) * 100) : 0;
-  const tone = error && done ? Colors.danger : done ? Colors.success : Colors.primary;
-  const title = done
+  // Counts up one call at a time (useShownSent), so it is seen to be moving.
+  const shown = useShownSent(progress);
+  const settled = done && shown >= sent;
+  const pct = total > 0 ? Math.round((Math.min(total, shown) / total) * 100) : 0;
+  const tone = error && settled ? Colors.danger : settled ? Colors.success : Colors.primary;
+  const title = settled
     ? error
       ? `Upload stopped: ${sent} of ${total} sent`
       : `Upload finished: ${sent} of ${total} sent`
-    : `Uploading calls: ${sent} of ${total} sent`;
+    : `Sending calls: ${Math.min(total, Math.max(shown, 1))} of ${total}`;
   return (
     <View style={styles.uploadBox}>
       <View style={styles.uploadHead}>
@@ -494,13 +505,18 @@ function UploadBar({ progress }: { progress: UploadProgress }) {
         <View style={[styles.uploadFill, { width: `${pct}%`, backgroundColor: tone }]} />
       </View>
       <Text style={styles.uploadMeta}>
-        {`${formatBytes(bytes)} sent${failed ? ` · ${failed} not accepted` : ''}${error ? ` · ${error}` : ''}`}
+        {`${formatBytes(bytes)} sent${settled && failed ? ` · ${failed} not accepted` : ''}${settled && error ? ` · ${error}` : ''}`}
       </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  sendingSpinner: {
+    transform: [{ scale: 0.6 }],
+    width: 13,
+    height: 13,
+  },
   uploadBox: {
     gap: 6,
     padding: 12,
