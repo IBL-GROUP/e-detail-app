@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 207
+- Requirements: 208
 - Deprecated: 1
-- Implemented: 185
+- Implemented: 186
 - Unconfirmed: 21
-- With any verification (test or test case): 205
+- With any verification (test or test case): 206
 - With an automated test: 9
 
 ## Requirements
@@ -223,6 +223,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | SYNC-FR-017 | Implemented | Queued uploads — call, patient and doctor-profile batches and usage events — are sent gzi… | [sync.md](../domains/sync.md) | `lib/net/compressedPost.ts`, `api/calls.ts`, `lib/offline/patientOutbox.ts`, `lib/offline/doctorProfileOutbox.ts`, `lib/usage/usageLog.ts` | SYNC-TC-015 |
 | SYNC-FR-018 | Implemented | On Android a content file whose download is cut off resumes from where it stopped. Bytes … | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts` | SYNC-TC-016 |
 | SYNC-FR-019 | Implemented | Server data changed. The daily payload carries syncVersion (the server's data version), k… | [sync.md](../domains/sync.md) | `providers/SyncProvider.tsx`, `api/sync.ts`, `lib/offline/callActive.ts`, `views/planned-calls/call-screen/index.tsx`, `lib/offline/runSync.ts`, `lib/offline/syncMeta.ts` | SYNC-TC-017 |
+| SYNC-FR-020 | Implemented | While queued calls upload, Sync Details' Pending changes card shows a progress bar (user,… | [sync.md](../domains/sync.md) | `lib/offline/outbox.ts`, `lib/offline/useUploadProgress.ts`, `lib/net/compressedPost.ts`, `api/calls.ts`, `views/settings/SyncDetailsModal.tsx` | SYNC-TC-019 |
 | SYNC-NFR-001 | Implemented | Screens are online-first. Queries refetch on mount and on reconnect (fresh for 5 min, 1 r… | [sync.md](../domains/sync.md) | `providers/QueryProvider.tsx` | SYNC-TC-006 |
 | SYNC-NFR-002 | Implemented | Sync must not freeze the UI. Cache writes are batched into one notification, the sync yie… | [sync.md](../domains/sync.md) | `lib/offline/runSync.ts`, `providers/SyncProvider.tsx`, `lib/offline/slices.ts`, `lib/offline/persister.ts`, `providers/QueryProvider.tsx`, `api/sync.ts` | SYNC-TC-001 |
 | SYNC-NFR-003 | Implemented | Every foreground sync measures how long the screen was held up: a 50 ms timer that fires … | [sync.md](../domains/sync.md) | `lib/offline/syncProgress.ts`, `providers/SyncProvider.tsx` | SYNC-TC-013 |

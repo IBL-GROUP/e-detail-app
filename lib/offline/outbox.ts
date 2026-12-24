@@ -94,6 +94,50 @@ export function subscribeOutboxSynced(listener: () => void): () => void {
   return () => syncedListeners.delete(listener);
 }
 
+/**
+ * SYNC-FR-020: an upload in progress, for the Sync Details bar. Counted per CALL,
+ * as the card counts them (a call made offline queues two rows, its 'started'
+ * and 'completed' phases): `total` is the calls queued when it started, `sent`
+ * those no longer waiting, `failed` those the server did not accept this time
+ * and still waiting, `bytes` the (packed) data sent so far. Kept for a few
+ * seconds after it ends (`done`), so the rep sees how it finished.
+ */
+export interface UploadProgress {
+  total: number;
+  sent: number;
+  failed: number;
+  bytes: number;
+  done: boolean;
+  error: string | null;
+}
+let progress: UploadProgress | null = null;
+let batchBytes = 0;
+let failedCalls = new Set<string>();
+const progressListeners = new Set<(p: UploadProgress | null) => void>();
+const DONE_SHOWN_MS = 4_000;
+
+function emitProgress() {
+  const snapshot = progress ? { ...progress, bytes: progress.bytes + batchBytes } : null;
+  progressListeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch (error) {
+      console.warn('[outbox] progress listener failed', error);
+    }
+  });
+}
+
+/** The upload running now (or just finished), or null. */
+export function getUploadProgress(): UploadProgress | null {
+  return progress ? { ...progress, bytes: progress.bytes + batchBytes } : null;
+}
+
+/** Subscribe to upload progress. Returns unsubscribe. */
+export function subscribeUploadProgress(listener: (p: UploadProgress | null) => void): () => void {
+  progressListeners.add(listener);
+  return () => progressListeners.delete(listener);
+}
+
 /** Count of calls still waiting to sync. */
 export async function getPendingCount(): Promise<number> {
   return dbCount();
@@ -187,6 +231,36 @@ export async function requeueCall(payload: CallTrackingInput): Promise<void> {
  * running doesn't lose its flush — it is replayed once the current one ends.
  */
 export async function flushOutbox(): Promise<void> {
+  // The first flush of a run owns the progress; the batches it drains (and a
+  // flush replayed after it) add to it.
+  const owner = progress == null || progress.done;
+  if (owner && !isFlushing) {
+    const total = (await getQueuedCallIds()).size;
+    if (total > 0 && (await NetInfo.fetch()).isConnected) {
+      progress = { total, sent: 0, failed: 0, bytes: 0, done: false, error: null };
+      batchBytes = 0;
+      failedCalls = new Set();
+      emitProgress();
+    }
+  }
+  try {
+    await flushOutboxPass();
+  } finally {
+    if (owner && progress && !progress.done) {
+      progress.done = true;
+      emitProgress();
+      const finished = progress;
+      setTimeout(() => {
+        if (progress === finished) {
+          progress = null;
+          emitProgress();
+        }
+      }, DONE_SHOWN_MS);
+    }
+  }
+}
+
+async function flushOutboxPass(): Promise<void> {
   if (isFlushing) {
     isFlushPending = true;
     return;
@@ -208,8 +282,19 @@ export async function flushOutbox(): Promise<void> {
 
     let response;
     try {
-      response = await postCallsBatch(items);
+      batchBytes = 0;
+      response = await postCallsBatch(items, (sentBytes) => {
+        batchBytes = sentBytes;
+        emitProgress();
+      });
+      if (progress) progress.bytes += batchBytes;
+      batchBytes = 0;
     } catch (error: any) {
+      if (progress) {
+        progress.bytes += batchBytes;
+        progress.error = String(error?.message ?? 'upload failed').slice(0, 120);
+      }
+      batchBytes = 0;
       // The request itself failed — offline, timeout, 5xx. Record why, but
       // leave `attempts` alone: it counts content rejections, and nothing
       // here was a judgement on these rows.
@@ -259,6 +344,17 @@ export async function flushOutbox(): Promise<void> {
           );
         }
       }
+    }
+    if (progress) {
+      for (const result of response.results) {
+        const callId = result.clientId ? callIdByClientId.get(result.clientId) : undefined;
+        if (callId && !result.success) failedCalls.add(String(callId));
+      }
+      const waiting = await getQueuedCallIds();
+      progress.sent = Math.max(0, progress.total - waiting.size);
+      progress.failed = [...failedCalls].filter((id) => waiting.has(id)).length;
+      progress.error = null;
+      emitProgress();
     }
     notify();
     // The server now holds calls it didn't a moment ago — anything read from

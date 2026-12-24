@@ -35,10 +35,18 @@ const statusOf = (error: unknown) =>
   (error as { response?: { status?: number } })?.response?.status;
 
 // `timeout`: how long to wait for the answer, when an upload needs longer than
-// the default (call batches: CALL-API-001).
-export async function postCompressed<T>(url: string, body: unknown, { timeout }: { timeout?: number } = {}): Promise<T> {
+// the default (call batches: CALL-API-001). `onUploadProgress`: bytes of the
+// body sent so far, as they go over the network (SYNC-FR-020).
+export async function postCompressed<T>(
+  url: string,
+  body: unknown,
+  { timeout, onUploadProgress }: { timeout?: number; onUploadProgress?: (sentBytes: number) => void } = {},
+): Promise<T> {
   const json = JSON.stringify(body);
-  const wait = timeout ? { timeout } : {};
+  const wait = {
+    ...(timeout ? { timeout } : {}),
+    ...(onUploadProgress ? { onUploadProgress: (e: { loaded: number }) => onUploadProgress(e.loaded) } : {}),
+  };
   if (packingOff || json.length < MIN_CHARS || json.length > MAX_CHARS) {
     return axios.post(url, body, wait) as unknown as Promise<T>;
   }
