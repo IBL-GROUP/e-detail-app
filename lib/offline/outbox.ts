@@ -115,6 +115,8 @@ export interface UploadProgress {
   sendingSince: number | null;
   /** When this upload run started (ms): tells one run from the next. */
   startedAt: number;
+  /** The queued calls' data when the run started, in bytes (before packing). */
+  dataTotal: number;
 }
 let progress: UploadProgress | null = null;
 let batchBytes = 0;
@@ -131,6 +133,21 @@ function emitProgress() {
       console.warn('[outbox] progress listener failed', error);
     }
   });
+}
+
+/** A string's size in bytes as UTF-8 (what goes over the wire before packing). */
+function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
 }
 
 /** The upload running now (or just finished), or null. */
@@ -243,7 +260,10 @@ export async function flushOutbox(): Promise<void> {
   if (owner && !isFlushing) {
     const total = (await getQueuedCallIds()).size;
     if (total > 0 && (await NetInfo.fetch()).isConnected) {
-      progress = { total, sent: 0, failed: 0, bytes: 0, done: false, error: null, sending: [], sendingSince: null, startedAt: Date.now() };
+      // The data to send, as "x KB of y KB" beside the calls (SYNC-FR-020).
+      const rows = await dbGetBatch(QUEUE_SCAN_LIMIT);
+      const dataTotal = rows.reduce((sum, row) => sum + utf8Length(row.payload), 0);
+      progress = { total, sent: 0, failed: 0, bytes: 0, done: false, error: null, sending: [], sendingSince: null, startedAt: Date.now(), dataTotal };
       batchBytes = 0;
       failedCalls = new Set();
       emitProgress();
