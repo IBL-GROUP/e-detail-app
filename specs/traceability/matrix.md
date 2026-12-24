@@ -21,7 +21,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 - Implemented: 186
 - Unconfirmed: 21
 - With any verification (test or test case): 206
-- With an automated test: 9
+- With an automated test: 10
 
 ## Requirements
 
@@ -143,7 +143,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-FR-004 | Implemented | A visiting-card photo is required. On native it is taken with the camera only, with permi… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/VisitingCardPicker.tsx` | DINFO-TC-003 |
 | DINFO-FR-005 | Implemented | Errors show only for the current step. Next is blocked while the step has errors. Review … | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/profileRules.ts` | DINFO-TC-004 |
 | DINFO-FR-006 | Implemented | The form autosaves a draft per rep and PMDC (450 ms debounce, once the rep has made progr… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileDrafts.ts`, `views/doctor-profiles/ProfileForm.tsx` | DINFO-TC-005 |
-| DINFO-FR-007 | Implemented | Save writes the profile to the device queue first, with clientUpdatedAt = now. When onlin… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileOutbox.ts`, `api/doctorProfiles.ts`, `views/doctor-profiles/ProfileForm.tsx` | DINFO-TC-006 |
+| DINFO-FR-007 | Implemented | Save writes the profile to the device queue first, with clientUpdatedAt = now. When onlin… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileOutbox.ts`, `lib/offline/uploadOutcome.ts`, `api/doctorProfiles.ts`, `views/doctor-profiles/ProfileForm.tsx` | DINFO-TC-006, `tests/uploadOutcome.test.cjs` |
 | DINFO-FR-008 | Implemented | A profile still waiting to upload shows "Saved on this phone…". If the last upload failed… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/DoctorProfileScreen.tsx` | DINFO-TC-006 |
 | DINFO-FR-009 | Deprecated | Choosing or typing a hospital not in the master list for that city adds it with POST /doc… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/formParts.tsx`, `api/doctorProfiles.ts` | DINFO-TC-007 |
 | DINFO-FR-010 | Implemented | Opening Doctor Info caches the city, hospital and company master lists (GET /doctor-profi… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/index.tsx`, `api/doctorProfiles.ts`, `views/doctor-profiles/profileRules.ts` | DINFO-TC-007 |
