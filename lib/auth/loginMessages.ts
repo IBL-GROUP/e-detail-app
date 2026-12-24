@@ -16,10 +16,15 @@ export const LOGIN_MESSAGES = {
   SOMETHING_WRONG: 'Something went wrong. Please try again.',
 } as const;
 
-export type FriendlyError = Error & { friendly: true; isNetworkError?: boolean };
+/**
+ * `rejected`: the server answered that these credentials will not do (wrong
+ * password, no such account, not a field rep). Only that may end an offline
+ * session (AUTH-FR-004); any other failure is the server or the network.
+ */
+export type FriendlyError = Error & { friendly: true; isNetworkError?: boolean; rejected?: boolean };
 
 /** An error whose message is safe to show the rep as it is. */
-export function friendlyError(message: string, extra: { isNetworkError?: boolean } = {}): FriendlyError {
+export function friendlyError(message: string, extra: { isNetworkError?: boolean; rejected?: boolean } = {}): FriendlyError {
   return Object.assign(new Error(message), { friendly: true as const }, extra);
 }
 

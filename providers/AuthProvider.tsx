@@ -183,7 +183,12 @@ async function apiLogin(
     // turns that into an offline sign-in or the weak-network message.
     if (!error?.response) throw friendlyError(LOGIN_MESSAGES.WEAK_NETWORK, { isNetworkError: true });
     // An answer: in plain words, never the server's technical text (AUTH-FR-012).
-    throw loginResponseError(error.response.status, error.response.data?.message);
+    const status = error.response.status;
+    // AUTH-FR-004: only "these credentials will not do" (401/403) is a rejection.
+    // 5xx, 429 or a proxy's error page while the network comes back is not.
+    throw Object.assign(loginResponseError(status, error.response.data?.message), {
+      rejected: status === 401 || status === 403,
+    });
   }
 
   if (!payload?.success || !payload.user) {
@@ -197,7 +202,7 @@ async function apiLogin(
 
   const { user: u } = payload;
   if (u.mieId == null || u.teamId == null) {
-    throw friendlyError(LOGIN_MESSAGES.NOT_FIELD_REP);
+    throw friendlyError(LOGIN_MESSAGES.NOT_FIELD_REP, { rejected: true });
   }
 
   const user: AuthUser = {
@@ -529,9 +534,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /**
    * Swap an offline session for a real one by retrying the login with the
-   * credentials typed this session. Network failure keeps the offline session
-   * (try again later); a real rejection means the cached credential no longer
-   * matches the server — password changed or account disabled — so it ends.
+   * credentials typed this session. Only a real rejection — the server says the
+   * password or account will not do (AUTH-FR-004) — ends it. Anything else (no
+   * network, a timeout, a server error, a busy server, a proxy's error page as
+   * the connection comes back) keeps the offline session and tries again later:
+   * ending it then sent reps back to sign-in for the server's trouble.
    */
   async function upgradeOfflineSession() {
     const credentials = pendingCredentialsRef.current;
@@ -543,11 +550,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await startOnlineSessionHonouringPending(credentials.username, credentials.password);
       console.log('[Auth] offline session upgraded to an online session');
     } catch (error: any) {
-      if (error?.isNetworkError) {
-        console.log('[Auth] server still unreachable — staying signed in offline');
-      } else {
+      if (error?.rejected) {
         console.warn('[Auth] server rejected the offline credentials — signing out', error);
         await endSession('credentials_rejected');
+      } else {
+        console.log('[Auth] could not sign in online yet — staying signed in offline', error?.message);
       }
     } finally {
       upgradingRef.current = false;
