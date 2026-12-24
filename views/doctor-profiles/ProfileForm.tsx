@@ -6,6 +6,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { Colors } from '@/constants/theme';
 import { toDataUrl } from '@/lib/offline/patientAttachments';
 import { shrinkCardForWeb } from '@/lib/offline/visitingCards';
+import { isConnectionFailure } from '@/lib/offline/uploadOutcome';
 import {
   clearDraft,
   loadDraft,
@@ -147,6 +148,8 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
    * Save jumps to another step — either way it looked like "Save does nothing".
    */
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  // DINFO-FR-007: yellow for a draft waiting for signal, red for a refusal.
+  const [submitTone, setSubmitTone] = useState<'warn' | 'danger'>('danger');
   /** Set when Save stored the profile on the device but the server refused it. */
   const [queuedError, setQueuedError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -633,8 +636,8 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
         error?.message || 'the profile could not be stored on this device'
       }. Please try again.`;
       console.warn('[doctor-profiles] save failed', error);
+      setSubmitTone('danger');
       setSubmitMessage(message);
-      Alert.alert('Could not save', message);
       return;
     }
     // savedRef stays true: this form is done, and Save is ignored from here on.
@@ -642,19 +645,29 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
     await clearDraft(userId, pmdc).catch(() => {});
     submittingRef.current = false;
 
-    if (result.synced || result.offline) {
-      // Saved to the server — or no signal, so it uploads when back online.
+    if (result.synced) {
       onSaved();
       return;
     }
-    // Online, but the server didn't store it. Say why, plainly: this is the
-    // case that used to look like "saved" while nothing reached the database.
+    // No pop-ups (user, 24 Dec 2026): one note above the buttons, then Done.
+    if (isConnectionFailure(result)) {
+      // No signal, or the upload never got an answer: a draft that uploads by
+      // itself — nothing for the rep to do.
+      const message = result.offline
+        ? "You're offline. This profile is saved as a draft on this tablet and will upload by itself when you're back online."
+        : "The connection dropped. This profile is saved as a draft on this tablet and will upload by itself when the connection is back.";
+      setSubmitTone('warn');
+      setQueuedError(message);
+      setSubmitMessage(message);
+      return;
+    }
+    // The server answered and refused it: that won't fix itself, so say why.
     const message =
-      `Saved on this device, but NOT on the server yet: ${result.error}. ` +
-      'It will retry automatically, or open the doctor and tap Retry Upload.';
+      `The server didn't accept this profile: ${result.error}. ` +
+      "It's kept on this tablet — open the doctor and tap Retry Upload after fixing it.";
+    setSubmitTone('danger');
     setQueuedError(message);
     setSubmitMessage(message);
-    Alert.alert('Not saved on the server yet', message);
   };
 
   // ---- practice fields ------------------------------------------------------
@@ -1231,8 +1244,10 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
       </KeyboardAwareScrollView>
 
       {submitMessage ? (
-        <View style={styles.submitMessage}>
-          <Text style={styles.submitMessageText}>{submitMessage}</Text>
+        <View style={[styles.submitMessage, submitTone === 'warn' && styles.submitMessageWarn]}>
+          <Text style={[styles.submitMessageText, submitTone === 'warn' && styles.submitMessageTextWarn]}>
+            {submitMessage}
+          </Text>
         </View>
       ) : null}
 
@@ -1354,6 +1369,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: Colors.danger,
+  },
+  submitMessageWarn: {
+    borderTopColor: Colors.warning,
+    backgroundColor: Colors.warningBg,
+  },
+  submitMessageTextWarn: {
+    color: Colors.warning,
   },
   // The patient form's footer.
   footer: {
