@@ -21,7 +21,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "http://35.253.220.189:3017/api",
+        "EXPO_PUBLIC_API_BASE_URL": "https://login.oneforce.searlecompany.com/api",
         "EXPO_PUBLIC_BUILD_ENV": "prod"
       },
       "autoIncrement": false
