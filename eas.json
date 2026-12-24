@@ -10,7 +10,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://dev-oneforce.searlecompany.com/api",
+        "EXPO_PUBLIC_API_BASE_URL": "https://dev-login.oneforce.searlecompany.com/api",
         "EXPO_PUBLIC_BUILD_ENV": "sandbox"
       },
       "autoIncrement": false
