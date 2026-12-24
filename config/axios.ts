@@ -54,9 +54,13 @@ axios.interceptors.request.use(
     // sent — it would only ever come back 401; letting the request go without a
     // token produces the same result and keeps the placeholder off the wire.
     const token = getAccessToken();
-    if (token && !isOfflineSessionToken(token)) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const sent = token && !isOfflineSessionToken(token) ? token : null;
+    if (sent) {
+      config.headers.Authorization = `Bearer ${sent}`;
     }
+    // AUTH-FR-007: the token this request went with, so a 401 that comes back
+    // after the session changed is not taken as the NEW session failing.
+    (config as { sentToken?: string | null }).sentToken = sent;
     console.log(`[API Request] ${config.method?.toUpperCase()} ${config.baseURL ?? ''}${config.url ?? ''}`);
     return config;
   },
@@ -96,13 +100,22 @@ axios.interceptors.response.use(
       // Logging out here is what kicked reps out after a login timed out on a
       // slow network: the app fell back to offline login, then the first sync
       // request that did get through came back 401 and ended the session.
-      const isOfflineSession = isOfflineSessionToken(getAccessToken());
+      const current = getAccessToken();
+      const isOfflineSession = isOfflineSessionToken(current);
+      // A request sent before the session changed — e.g. without a token while
+      // the session was offline, answered after the offline session had already
+      // upgraded to a real one when the internet came back. Its 401 is about the
+      // old state, not the session now; ending it logged reps out (AUTH-FR-007).
+      const sentToken = (error.config as { sentToken?: string | null } | undefined)?.sentToken ?? null;
+      const isStale = !isOfflineSession && sentToken !== (current ?? null);
 
       if (isSessionFailure && isOfflineSession) {
         console.warn(
           `[API] 401 ${code} on ${error.config?.url} — offline session, retrying sign-in`,
         );
         onOfflineSessionReachedServer?.();
+      } else if (isSessionFailure && isStale) {
+        console.log(`[API] 401 ${code} on ${error.config?.url} — sent before the session changed, session kept`);
       } else if (isSessionFailure && !isLoginRequest) {
         console.warn(`[API] 401 ${code} on ${error.config?.url} — session ended`);
         onUnauthorized?.(code);
