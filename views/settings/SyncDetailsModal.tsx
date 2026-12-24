@@ -484,7 +484,7 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
  * queued, and the data sent so far — then how it ended, for a few seconds.
  */
 function UploadBar({ progress }: { progress: UploadProgress }) {
-  const { total, sent, failed, bytes, done, error } = progress;
+  const { total, sent, failed, bytes, done, error, dataTotal } = progress;
   // Counts up one call at a time (useShownSent), so it is seen to be moving.
   const shown = useShownSent(progress);
   const settled = done && shown >= sent;
@@ -505,7 +505,10 @@ function UploadBar({ progress }: { progress: UploadProgress }) {
         <View style={[styles.uploadFill, { width: `${pct}%`, backgroundColor: tone }]} />
       </View>
       <Text style={styles.uploadMeta}>
-        {`${formatBytes(bytes)} sent${settled && failed ? ` · ${failed} not accepted` : ''}${settled && error ? ` · ${error}` : ''}`}
+        {`${formatBytes(total > 0 ? Math.round((dataTotal * Math.min(total, shown)) / total) : 0)} of ${formatBytes(dataTotal)}${settled && failed ? ` · ${failed} not accepted` : ''}${settled && error ? ` · ${error}` : ''}`}
+      </Text>
+      <Text style={styles.uploadNet}>
+        {`${formatBytes(bytes)} over the network (packed)`}
       </Text>
     </View>
   );
@@ -552,7 +555,12 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   uploadMeta: {
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.secondary,
+  },
+  uploadNet: {
+    fontSize: 11,
     color: Colors.textMuted,
   },
   backdrop: {
