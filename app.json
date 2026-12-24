@@ -2,7 +2,7 @@
   "expo": {
     "name": "Searle ONEForce",
     "slug": "my-rn-app",
-    "version": "1.0.34",
+    "version": "1.0.36",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "myrnapp",
@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.searle.edetailing",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
@@ -27,7 +27,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 62
+      "versionCode": 64
     },
     "web": {
       "output": "single",
@@ -84,6 +84,6 @@
         "projectId": "306509aa-3bfa-49a5-aad6-2bdb4c5caa30"
       }
     },
-    "owner": "sharjeelgrami"
+    "owner": "sharjeel-gramis-team"
   }
 }
