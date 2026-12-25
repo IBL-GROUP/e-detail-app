@@ -234,6 +234,10 @@ export default function PlannedCalls() {
   }, [showVisitFilter]);
 
   const isCompletedView = doctorFilter === DOCTOR_FILTERS.completed;
+  // All is every doctor — visited, unvisited AND completed (user, 25 Dec 2026:
+  // a completed doctor could not be found under All). Visited and Unvisited
+  // stay worklists of doctors still owed a call; Completed is the done ones.
+  const showsCompleted = isCompletedView || doctorFilter === DOCTOR_FILTERS.all;
 
   const matchesRowFilters = useCallback(
     (doctor: (typeof doctors)[number]) =>
@@ -246,7 +250,12 @@ export default function PlannedCalls() {
    * Offered from the WHOLE book, not the filtered list — narrowing to A2
    * would otherwise leave A2 as the only button and strand the rep there.
    */
-  const classes = useMemo(() => classesIn(doctors), [doctors]);
+  // From every loaded doctor, NOT the search results: a search matching one
+  // class used to hide the Class buttons altogether (user, 25 Dec 2026).
+  const classes = useMemo(
+    () => classesIn(mapDoctorRows(doctorsQuery.data?.pages.flatMap((page) => page.data) ?? [])),
+    [doctorsQuery.data?.pages]
+  );
 
   /**
    * Group is set up as ONE call whose attendees are chosen at the end, so its
@@ -257,11 +266,11 @@ export default function PlannedCalls() {
     () =>
       // The badge counts what the list actually shows, so narrowing the filter
       // can't leave it claiming rows that aren't there.
-      callKind === 'group' || isCompletedView
+      callKind === 'group' || showsCompleted
         ? doctors.filter(matchesRowFilters).length
         : doctors.filter((doctor) => isOutstanding(doctor) && matchesRowFilters(doctor))
             .length,
-    [callKind, isCompletedView, doctors, isOutstanding, matchesRowFilters]
+    [callKind, showsCompleted, doctors, isOutstanding, matchesRowFilters]
   );
 
   /**
@@ -277,10 +286,10 @@ export default function PlannedCalls() {
     () =>
       doctors.filter(
         (doctor) =>
-          (isCompletedView || isOutstanding(doctor)) &&
+          (showsCompleted || isOutstanding(doctor)) &&
           matchesRowFilters(doctor)
       ),
-    [doctors, isCompletedView, isOutstanding, matchesRowFilters]
+    [doctors, showsCompleted, isOutstanding, matchesRowFilters]
   );
 
   const visibleDoctors = useMemo(
