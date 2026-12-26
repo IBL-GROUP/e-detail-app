@@ -1,0 +1,40 @@
+diff --git a/node_modules/expo-image/android/src/main/java/expo/modules/image/ExpoImageModule.kt b/node_modules/expo-image/android/src/main/java/expo/modules/image/ExpoImageModule.kt
+index f08807d..0f29e97 100644
+--- a/node_modules/expo-image/android/src/main/java/expo/modules/image/ExpoImageModule.kt
++++ b/node_modules/expo-image/android/src/main/java/expo/modules/image/ExpoImageModule.kt
+@@ -64,6 +64,13 @@ class ExpoImageModule : Module() {
+ 
+       var imagesLoaded = 0
+       var failed = false
++      // e-detail-app patch: the promise answers ONCE. A failed image resolved it
++      // with false; Glide then retried that image by itself when the connection
++      // came back, and once every image had loaded the promise was resolved
++      // again with true — "JavaCallback was already settled. Cannot invoke it
++      // again", a crash on the doctor screen (slides preloaded on a weak signal).
++      // Later answers are dropped.
++      var settled = false
+ 
+       val headers = headersMap?.let {
+         LazyHeaders.Builder().apply {
+@@ -92,7 +99,10 @@ class ExpoImageModule : Module() {
+             ): Boolean {
+               if (!failed) {
+                 failed = true
+-                promise.resolve(false)
++                if (!settled) {
++                  settled = true
++                  promise.resolve(false)
++                }
+               }
+               return true
+             }
+@@ -106,7 +116,8 @@ class ExpoImageModule : Module() {
+             ): Boolean {
+               imagesLoaded++
+ 
+-              if (imagesLoaded == urls.size) {
++              if (imagesLoaded >= urls.size && !settled) {
++                settled = true
+                 promise.resolve(true)
+               }
+               return true
