@@ -297,7 +297,7 @@ export default function UnplannedCalls() {
 
             {hasActiveSearch ? (
               <Text style={styles.searchHint}>
-                Search results for "{deferredSearchQuery}"
+                Search results for &ldquo;{deferredSearchQuery}&rdquo;
               </Text>
             ) : null}
 

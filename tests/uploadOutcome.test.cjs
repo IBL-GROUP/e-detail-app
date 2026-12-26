@@ -1,3 +1,4 @@
+/* global __dirname */
 // DINFO-FR-007: a draft waiting for signal (yellow) vs a server refusal (red). Run: npm run test:upload-outcome
 const ts = require('typescript');
 const fs = require('fs');

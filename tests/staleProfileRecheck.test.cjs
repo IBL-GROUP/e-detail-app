@@ -1,3 +1,4 @@
+/* global __dirname */
 /**
  * DINFO-TC-018: the Doctor Profiling list must re-check stale phone copies on
  * every successful download, even when the server returns the same list.
