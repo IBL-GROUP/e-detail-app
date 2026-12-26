@@ -18,7 +18,7 @@
     "build:sandbox:ios": "node ./scripts/bump-version.js && npx eas-cli build --platform ios --profile sandbox",
     "build:prod": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile production",
     "postinstall": "patch-package",
-    "test:stale-profiles": "node tests/staleProfileCopies.test.cjs && node tests/staleProfileRecheck.test.cjs",
+    "test:stale-profiles": "node tests/staleProfileCopies.test.cjs && node tests/staleProfileRecheck.test.cjs",
     "test:upload-outcome": "node tests/uploadOutcome.test.cjs"
   },
   "dependencies": {
@@ -28,6 +28,7 @@
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
+    "@sentry/react-native": "~7.2.0",
     "@tamagui/config": "^2.0.0-rc.40",
     "@tamagui/core": "^2.0.0-rc.40",
     "@tanstack/query-core": "^5.101.2",
