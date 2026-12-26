@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global __dirname */
 /**
  * Bumps the app version before EVERY build — sandbox and production alike:
  *

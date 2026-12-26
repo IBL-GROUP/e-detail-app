@@ -1,3 +1,4 @@
+/* global __dirname */
 // DINFO-DATA-006 / DINFO-TC-017: when a synced phone copy of a doctor profile is dropped. Run: npm run test:stale-profiles
 const ts = require('typescript');
 const fs = require('fs');
