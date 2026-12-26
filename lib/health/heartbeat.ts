@@ -1,5 +1,4 @@
 import NetInfo from '@react-native-community/netinfo';
-import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { API_BASE_URL } from '@/config/api-base-url';
 import { OFFLINE_SYNC_KEY } from '@/config/app-sync';
@@ -21,7 +20,7 @@ import { getUploadHealth } from './uploadHealth';
  * signed in offline still reports — the case that hid 372 calls for 10 days.
  * Sent on app open, on reconnect, on coming to the front and every few hours,
  * at most once per MIN_GAP_MS. The answer carries the server time (for the
- * wrong-clock warning) and the version policy (for the update prompt).
+ * wrong-clock warning). No update prompt: admin updates the tablets.
  */
 export interface HeartbeatUser {
   userId?: string | number;
@@ -126,30 +125,4 @@ export async function sendHeartbeat(
   } finally {
     sending = false;
   }
-}
-
-/** The version policy alone (public, no key) — asked on every app open. */
-export async function fetchVersionPolicy(): Promise<ServerAnswer | null> {
-  try {
-    const sentAt = Date.now();
-    const res = await fetch(`${API_BASE_URL}/app/version-policy`);
-    if (!res.ok) return null;
-    return answerFrom(await res.json(), sentAt, Date.now());
-  } catch {
-    return null;
-  }
-}
-
-/** The installed version, e.g. "1.0.44". */
-export const INSTALLED_VERSION = String(Constants.expoConfig?.version ?? '');
-
-/** Negative when a < b; compares the dotted version only. */
-export function compareVersions(a: string | null | undefined, b: string | null | undefined): number {
-  const pa = String(a ?? '').match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
-  const pb = String(b ?? '').match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
-  for (let i = 0; i < 3; i += 1) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d) return d;
-  }
-  return 0;
 }

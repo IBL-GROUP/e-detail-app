@@ -4,13 +4,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/providers/AuthProvider';
-import {
-  INSTALLED_VERSION,
-  compareVersions,
-  fetchVersionPolicy,
-  sendHeartbeat,
-  type ServerAnswer,
-} from '@/lib/health/heartbeat';
+import { sendHeartbeat, type ServerAnswer } from '@/lib/health/heartbeat';
 
 /**
  * TEL-FR-005 / TEL-FR-006 (app side), mounted once for the whole run.
@@ -18,10 +12,9 @@ import {
  * - Sends the "still alive" note on open, on sign-in / sign-out, on reconnect,
  *   on coming to the front and every 3 hours (the sender keeps 30 minutes
  *   between notes except on open and sign-in).
- * - Asks the rep to update when this app is older than the server's minimum
- *   version. "Later" closes it; it comes back the next time the app comes to
- *   the front after an hour. The app keeps working, offline included, so no
- *   call is lost while they update.
+ * - No update prompt: the tablets are updated by admin, not by the rep (user,
+ *   26 Dec 2026). The note carries the app version so the usage report shows
+ *   which tablets admin still has to update.
  * - Warns when the tablet's date/time is more than 10 minutes off the server's:
  *   calls are stamped with the tablet's time.
  */
@@ -50,7 +43,6 @@ export function AppHealth() {
   // Open, and every sign-in / sign-out.
   useEffect(() => {
     if (!isHydrated) return;
-    void fetchVersionPolicy().then(take);
     beat(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, user?.userId]);
@@ -76,12 +68,9 @@ export function AppHealth() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const outdated =
-    Boolean(answer?.minVersion) && Boolean(INSTALLED_VERSION) &&
-    compareVersions(INSTALLED_VERSION, answer?.minVersion) < 0;
   const offset = answer?.clockOffsetMin ?? null;
   const clockWrong = offset != null && Math.abs(offset) > CLOCK_LIMIT_MIN;
-  const visible = (outdated || clockWrong) && dismissedAt == null;
+  const visible = clockWrong && dismissedAt == null;
   if (!visible) return null;
 
   const hours = offset != null ? Math.abs(offset) / 60 : 0;
@@ -104,30 +93,6 @@ export function AppHealth() {
     <Modal transparent animationType="fade" visible onRequestClose={() => setDismissedAt(Date.now())}>
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          {outdated ? (
-            <View style={styles.section}>
-              <View style={styles.titleRow}>
-                <Ionicons name="cloud-download-outline" size={22} color={Colors.danger} />
-                <Text style={styles.title}>Please update the app</Text>
-              </View>
-              <Text style={styles.text}>
-                This tablet has version {INSTALLED_VERSION}; version {answer?.minVersion} or newer is
-                needed. Your calls and doctor profiles stay on the tablet — update, then sign in.
-              </Text>
-              {answer?.downloadUrl ? (
-                <Pressable
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-                  onPress={() => void Linking.openURL(String(answer.downloadUrl))}
-                >
-                  <Text style={styles.primaryText}>Update now</Text>
-                </Pressable>
-              ) : (
-                <Text style={styles.muted}>Ask your manager or IT for the new version.</Text>
-              )}
-            </View>
-          ) : null}
-
           {clockWrong ? (
             <View style={styles.section}>
               <View style={styles.titleRow}>
@@ -181,15 +146,6 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 17, fontWeight: '800', color: Colors.text },
   text: { fontSize: 14, lineHeight: 20, color: Colors.text },
-  muted: { fontSize: 13, color: Colors.textMuted },
-  primary: {
-    minHeight: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.primary,
-  },
-  primaryText: { fontSize: 15, fontWeight: '800', color: Colors.textOnDark },
   secondary: {
     minHeight: 46,
     borderRadius: 12,
