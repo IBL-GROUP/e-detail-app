@@ -6,6 +6,7 @@ import { usePathname } from 'expo-router';
 import { useAuth } from '@/providers/AuthProvider';
 import { noteAlive, noteRunState } from '@/lib/crash/crashReporter';
 import { recordCallCounts } from '@/lib/usage/callCounts';
+import { setUploadSpeedUser } from '@/lib/usage/uploadSpeed';
 import { subscribeOutboxSynced } from '@/lib/offline/outbox';
 import {
   checkpointSpans,
@@ -146,6 +147,8 @@ export function UsageTracker() {
 
   // And whenever queued calls reach the server, so "waiting" drops to 0.
   useEffect(() => subscribeOutboxSynced(() => void recordCallCounts(usageUser)), [usageUser]);
+  // Upload speeds (SYNC-FR-023) are recorded for whoever is signed in.
+  useEffect(() => setUploadSpeedUser(usageUser), [usageUser]);
 
   // Upload when it is likely to work: on open, on reconnect, and on the way to
   // the background (after the spans above have closed, so they go too).

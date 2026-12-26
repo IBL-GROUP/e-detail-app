@@ -6,6 +6,7 @@ import {
   type BatchCallItem,
   type CallTrackingInput,
 } from '@/api/calls';
+import { startUploadTimer } from '@/lib/usage/uploadSpeed';
 import {
   openOutbox,
   dbInsert,
@@ -403,10 +404,14 @@ async function flushOutboxPass(): Promise<void> {
         progress.sendingSince = Date.now();
         emitProgress();
       }
+      const timer = startUploadTimer('calls');
       response = await postCallsBatch(items, (sentBytes) => {
         batchBytes = sentBytes;
+        timer.progress(sentBytes);
         emitProgress();
       });
+      // SYNC-FR-023: how fast these calls went up, for the usage report.
+      timer.record();
       if (progress) {
         progress.bytes += batchBytes;
         progress.sending = [];
