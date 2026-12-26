@@ -177,6 +177,11 @@ async function load(): Promise<StoredUsage> {
   return state;
 }
 
+/** This install's id, the same one the usage events carry (TEL-FR-005). */
+export async function getUsageDeviceId(): Promise<string> {
+  return (await run(async () => (await load()).deviceId)) ?? "";
+}
+
 async function save(): Promise<void> {
   if (!state) return;
   const raw = JSON.stringify(state);
@@ -368,7 +373,7 @@ export function recoverOpenSpans(): Promise<void> {
  * where the platform does not say (web has no Platform.constants at all), so
  * this can never be what stops an upload.
  */
-function deviceModel(): string | null {
+export function deviceModel(): string | null {
   try {
     const constants = (Platform.constants ?? {}) as {
       Manufacturer?: string;

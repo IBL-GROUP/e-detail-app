@@ -16,6 +16,7 @@ import {
   dbUpdateFailed,
 } from './outboxStore';
 import { initCallLedger, markLocalCallSynced, recordLocalCall } from './callLedger';
+import { recordUploadError, recordUploadOk } from '@/lib/health/uploadHealth';
 
 /**
  * A durable, offline-first write queue for call activity. Every completed call
@@ -412,6 +413,8 @@ async function flushOutboxPass(): Promise<void> {
       });
       // SYNC-FR-023: how fast these calls went up, for the usage report.
       timer.record();
+      // TEL-FR-005: the server answered — the "still alive" note says so.
+      void recordUploadOk();
       if (progress) {
         progress.bytes += batchBytes;
         progress.sending = [];
@@ -430,6 +433,7 @@ async function flushOutboxPass(): Promise<void> {
       // leave `attempts` alone: it counts content rejections, and nothing
       // here was a judgement on these rows.
       const message = String(error?.message ?? 'flush failed').slice(0, 500);
+      void recordUploadError(error, 'calls upload failed');
       for (const row of rows) {
         await dbUpdateFailed(row.client_id, row.attempts, message);
       }

@@ -16,6 +16,7 @@ import { SyncProvider } from '@/providers/SyncProvider';
 import { OutboxProvider } from '@/providers/OutboxProvider';
 import { SyncGate } from '@/components/ui/SyncGate';
 import { UsageTracker } from '@/components/UsageTracker';
+import { AppHealth } from '@/components/AppHealth';
 import { registerBackgroundSync } from '@/lib/offline/backgroundSync';
 import { installCrashReporting } from '@/lib/crash/crashReporter';
 import { AppFonts, applyAppFont } from '@/lib/typography';
@@ -64,6 +65,9 @@ function AuthGate() {
           SyncGate, which swaps its children out for its own screens — the
           tracker must stay mounted for the whole run. */}
       <UsageTracker />
+      {/* The "still alive" note, the update prompt and the wrong-clock warning
+          (TEL-FR-005/006) — also outside SyncGate, for the whole run. */}
+      <AppHealth />
       <SyncGate>
         <Stack>
           <Stack.Screen name="login" options={{ headerShown: false }} />

@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 215
+- Requirements: 217
 - Deprecated: 1
-- Implemented: 193
+- Implemented: 195
 - Unconfirmed: 21
-- With any verification (test or test case): 208
+- With any verification (test or test case): 210
 - With an automated test: 10
 
 ## Requirements
@@ -241,6 +241,8 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | TEL-FR-002 | Implemented | One-off events: login (mode online/offline); logout (reason user / session_expired / cred… | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts`, `providers/AuthProvider.tsx`, `providers/SyncProvider.tsx`, `lib/offline/backgroundSync.ts` | TEL-TC-001 |
 | TEL-FR-003 | Implemented | Crash capture (native only). Each non-fatal JS error is queued immediately as js_error, a… | [telemetry.md](../domains/telemetry.md) | `lib/crash/crashReporter.ts`, `app/_layout.tsx` | TEL-TC-002 |
 | TEL-FR-004 | Implemented | Events are uploaded with POST /usage/app-events, along with device info: id, platform, OS… | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts`, `components/UsageTracker.tsx` | TEL-TC-003 |
+| TEL-FR-005 | Implemented | The app sends a "still alive" note to POST /app/heartbeat WITHOUT a sign-in (shared x-app… | [telemetry.md](../domains/telemetry.md) | `lib/health/heartbeat.ts`, `lib/health/uploadHealth.ts`, `components/AppHealth.tsx`, `lib/offline/outbox.ts`, `lib/offline/doctorProfileOutbox.ts` | TEL-TC-004 |
+| TEL-FR-006 | Implemented | On open the app reads GET /app/version-policy. When the installed version is older than m… | [telemetry.md](../domains/telemetry.md) | `components/AppHealth.tsx`, `lib/health/heartbeat.ts` | TEL-TC-005 |
 | TEL-SEC-001 | Unconfirmed | Telemetry contains no passwords, patient data or call content. It carries user identity, … | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts`, `lib/crash/crashReporter.ts` | TEL-TC-001 |
 
 ## Known gaps and open questions
