@@ -16,9 +16,9 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 212
+- Requirements: 213
 - Deprecated: 1
-- Implemented: 190
+- Implemented: 191
 - Unconfirmed: 21
 - With any verification (test or test case): 206
 - With an automated test: 10
@@ -185,6 +185,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | PLAT-NFR-006 | Implemented | The API base URL comes from EXPO_PUBLIC_ variables. The sandbox EAS profile sets its own … | [technical-standards.md](../standards/technical-standards.md) | `config/api-base-url.ts`, `eas.json`, `.env.example` | PLAT-TC-002 |
 | PLAT-NFR-007 | Implemented | npm run lint passes with no errors before merge. | [technical-standards.md](../standards/technical-standards.md) | `eslint.config.js` | PLAT-TC-001 |
 | PLAT-NFR-008 | Implemented | The UI is light-themed whatever the device setting. The first paint waits for the Inter f… | [technical-standards.md](../standards/technical-standards.md) | `app/_layout.tsx`, `lib/typography.ts` | PLAT-TC-002, PLAT-TC-004 |
+| PLAT-NFR-009 | Implemented | A native call answers the app ONCE. Two library bugs answered twice and crashed the app w… | [technical-standards.md](../standards/technical-standards.md) | `patches/expo-image+3.0.11.patch`, `patches/expo-location+19.0.8.patch` | Manual: crash reports on the usage report's Crashes tab stop for builds with the patch |
 | SECR-SEC-001 | Implemented | Every API route requires Authorization: Bearer <token>, except /auth/login and the two sh… | [security.md](../standards/security.md) | `config/axios.ts`, `config/app-sync.ts` | SECR-TC-001 |
 | SECR-SEC-002 | Implemented | Device permissions (location while in use, camera, photos) are requested at the moment of… | [security.md](../standards/security.md) | `app.json`, `lib/location/captureArrival.ts`, `views/patients/AttachmentPicker.tsx`, `views/doctor-profiles/VisitingCardPicker.tsx` | SECR-TC-002 |
 | SECR-SEC-003 | Implemented | Secrets that must persist on the device (a queued password change) go in SecureStore, nev… | [security.md](../standards/security.md) | `lib/auth/pendingPasswordChange.ts` | AUTH-TC-010 |
