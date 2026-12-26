@@ -2,7 +2,10 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
     },
     "sandbox": {
       "distribution": "internal",
@@ -11,10 +14,15 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://dev-oneforce.searlecompany.com/api",
-        "EXPO_PUBLIC_BUILD_ENV": "sandbox"
+        "EXPO_PUBLIC_BUILD_ENV": "sandbox",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
       "autoIncrement": false
     },
-    "production": {}
+    "production": {
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
+    }
   }
 }

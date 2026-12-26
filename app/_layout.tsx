@@ -19,11 +19,15 @@ import { UsageTracker } from '@/components/UsageTracker';
 import { AppHealth } from '@/components/AppHealth';
 import { registerBackgroundSync } from '@/lib/offline/backgroundSync';
 import { installCrashReporting } from '@/lib/crash/crashReporter';
+import { initSentry } from '@/lib/crash/sentry';
 import { AppFonts, applyAppFont } from '@/lib/typography';
 import config from '../tamagui.config';
 
 // Before anything else can fail: catch JavaScript crashes, and find out whether
 // the last run ended while on screen (lib/crash/crashReporter.ts).
+// Sentry first (TEL-FR-007, off without a DSN), so the app's own crash
+// reporter chains to its handler.
+initSentry();
 installCrashReporting();
 
 // Patch Text/TextInput once, before any screen renders.

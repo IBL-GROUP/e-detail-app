@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 217
+- Requirements: 218
 - Deprecated: 1
-- Implemented: 195
+- Implemented: 196
 - Unconfirmed: 21
-- With any verification (test or test case): 210
+- With any verification (test or test case): 211
 - With an automated test: 10
 
 ## Requirements
@@ -243,6 +243,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | TEL-FR-004 | Implemented | Events are uploaded with POST /usage/app-events, along with device info: id, platform, OS… | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts`, `components/UsageTracker.tsx` | TEL-TC-003 |
 | TEL-FR-005 | Implemented | The app sends a "still alive" note to POST /app/heartbeat WITHOUT a sign-in (shared x-app… | [telemetry.md](../domains/telemetry.md) | `lib/health/heartbeat.ts`, `lib/health/uploadHealth.ts`, `components/AppHealth.tsx`, `lib/offline/outbox.ts`, `lib/offline/doctorProfileOutbox.ts` | TEL-TC-004 |
 | TEL-FR-006 | Implemented | When the tablet's clock is more than 10 minutes off the server's time (from the "still al… | [telemetry.md](../domains/telemetry.md) | `components/AppHealth.tsx`, `lib/health/heartbeat.ts` | TEL-TC-005 |
+| TEL-FR-007 | Implemented | Crash reports with the exact place in the code go to Sentry when the build has EXPO_PUBLI… | [telemetry.md](../domains/telemetry.md) | `lib/crash/sentry.ts`, `app/_layout.tsx`, `components/AppHealth.tsx`, `eas.json`, `app.json` | TEL-TC-006 |
 | TEL-SEC-001 | Unconfirmed | Telemetry contains no passwords, patient data or call content. It carries user identity, … | [telemetry.md](../domains/telemetry.md) | `lib/usage/usageLog.ts`, `lib/crash/crashReporter.ts` | TEL-TC-001 |
 
 ## Known gaps and open questions

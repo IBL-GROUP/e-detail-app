@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/providers/AuthProvider';
 import { sendHeartbeat, type ServerAnswer } from '@/lib/health/heartbeat';
+import { setSentryUser } from '@/lib/crash/sentry';
 
 /**
  * TEL-FR-005 / TEL-FR-006 (app side), mounted once for the whole run.
@@ -44,6 +45,7 @@ export function AppHealth() {
   useEffect(() => {
     if (!isHydrated) return;
     beat(true);
+    setSentryUser(user ? { userId: user.userId, username: user.username, name: user.name, mieId: user.mieId } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, user?.userId]);
 
