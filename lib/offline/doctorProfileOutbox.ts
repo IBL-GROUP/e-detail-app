@@ -8,6 +8,15 @@ import {
   persistPickedImage,
 } from './patientAttachments';
 import { uploadPendingVisitingCard } from './visitingCards';
+import {
+  joinUploadRunWithProfiles,
+  leaveUploadRunWithProfiles,
+  reportProfileBytes,
+  reportProfilesSending,
+  reportProfilesSettled,
+} from './outbox';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 // Type-only, so this file has no runtime dependency on the api module — which
 // imports THIS one. The same one-way shape as the patient queue.
 import type { DoctorProfileInput } from '@/api/doctorProfiles';
@@ -65,8 +74,66 @@ function isContentRejection(status?: number) {
 
 async function postProfilesBatch(
   profiles: (DoctorProfileInput & { clientId: string })[],
+  onUploadProgress?: (sentBytes: number) => void,
 ): Promise<BatchProfileResponse> {
-  return postCompressed<BatchProfileResponse>('/doctor-profiles/batch', { profiles });
+  return postCompressed<BatchProfileResponse>('/doctor-profiles/batch', { profiles }, { onUploadProgress });
+}
+
+/** How many queued profiles to look at when sizing the upload (SYNC-FR-022). */
+const PENDING_SCAN = 1000;
+
+/** The data a queued profile sends: its JSON, plus its card photo while still local. */
+async function profileBytesToSend(row: { payload: string }): Promise<number> {
+  let bytes = row.payload.length;
+  if (Platform.OS === 'web') return bytes;
+  try {
+    const card = parseRow(row.payload)?.visitingCardUrl;
+    if (card && isLocalAttachment(card)) {
+      const info = await FileSystem.getInfoAsync(card);
+      // Sent as base64: 4 characters for every 3 bytes.
+      if (info.exists && typeof info.size === 'number') bytes += Math.ceil((info.size * 4) / 3);
+    }
+  } catch {
+    // sizing only — an unknown size just leaves the photo out of the estimate
+  }
+  return bytes;
+}
+
+/** After a pass: the profiles still waiting, and those whose last attempt failed. */
+async function settleProfileProgress(): Promise<void> {
+  const waiting = await profilePending(PENDING_SCAN);
+  reportProfilesSettled(waiting.length, waiting.filter((row) => row.last_error).length);
+}
+
+let flushDepth = 0;
+
+/**
+ * SYNC-FR-022: doctor profiles upload in the SAME run as calls — one bar,
+ * counted together, with the data sent (card photos included). The outermost
+ * flush joins the run; the batches it drains count towards it.
+ */
+export async function flushDoctorProfileOutbox(): Promise<number> {
+  let joined = false;
+  if (flushDepth === 0 && !isFlushing) {
+    const waiting = await profilePending(PENDING_SCAN);
+    if (waiting.length > 0 && (await NetInfo.fetch()).isConnected) {
+      let bytes = 0;
+      for (const row of waiting) bytes += await profileBytesToSend(row);
+      joinUploadRunWithProfiles(waiting.length, bytes);
+      joined = true;
+    }
+  }
+  flushDepth += 1;
+  try {
+    return await flushDoctorProfileOutboxPass();
+  } finally {
+    flushDepth -= 1;
+    if (joined) {
+      reportProfilesSending([]);
+      await settleProfileProgress().catch(() => {});
+      leaveUploadRunWithProfiles();
+    }
+  }
 }
 
 /**
@@ -199,6 +266,11 @@ export interface LocalDoctorProfile {
   recordedAt: string;
   /** Why the last flush failed, when it did. */
   lastError: string | null;
+  /**
+   * How many times the server REFUSED it (a 4xx, e.g. already profiled —
+   * DOC-BR-011). Network and server failures leave it at 0. After 5 it is dropped.
+   */
+  attempts: number;
 }
 
 /**
@@ -306,6 +378,7 @@ export async function getLocalDoctorProfiles(): Promise<LocalDoctorProfile[]> {
               syncedAt: row.synced_at,
               recordedAt: row.recorded_at,
               lastError: row.last_error,
+              attempts: Number(row.attempts) || 0,
             } satisfies LocalDoctorProfile;
           })
           .filter((entry): entry is LocalDoctorProfile => entry !== null);
@@ -328,7 +401,7 @@ export async function getLocalDoctorProfiles(): Promise<LocalDoctorProfile[]> {
  * when offline or empty. Accepted rows are marked synced (not deleted);
  * failures keep their row to retry later. Returns how many the server accepted.
  */
-export async function flushDoctorProfileOutbox(): Promise<number> {
+async function flushDoctorProfileOutboxPass(): Promise<number> {
   if (isFlushing) {
     isFlushPending = true;
     return 0;
@@ -364,9 +437,16 @@ export async function flushDoctorProfileOutbox(): Promise<number> {
        * without the card the BRD makes mandatory is worse than one an hour late.
        */
       let visitingCardUrl: string;
+      let cardBytes = 0;
       try {
-        visitingCardUrl = await uploadPendingVisitingCard(profile.visitingCardUrl);
+        reportProfilesSending([row.client_local_id]);
+        visitingCardUrl = await uploadPendingVisitingCard(profile.visitingCardUrl, (sent) => {
+          cardBytes = sent;
+          reportProfileBytes(sent);
+        });
+        reportProfileBytes(cardBytes, true);
       } catch (error: any) {
+        reportProfileBytes(cardBytes, true);
         await profileMarkFailed(
           row.client_local_id,
           row.attempts,
@@ -391,9 +471,16 @@ export async function flushDoctorProfileOutbox(): Promise<number> {
     const payloadById = new Map(rows.map((row) => [row.client_local_id, row.payload]));
 
     let response;
+    let batchSent = 0;
     try {
-      response = await postProfilesBatch(items);
+      reportProfilesSending(items.map((item) => item.clientId));
+      response = await postProfilesBatch(items, (sent) => {
+        batchSent = sent;
+        reportProfileBytes(sent);
+      });
+      reportProfileBytes(batchSent, true);
     } catch (error: any) {
+      reportProfileBytes(batchSent, true);
       // Network/server failure: keep every row, and leave `attempts` alone —
       // it counts explicit refusals only.
       const message = failureReason(error, 'flush failed');
@@ -445,6 +532,7 @@ export async function flushDoctorProfileOutbox(): Promise<number> {
     }
 
     notify();
+    await settleProfileProgress().catch(() => {});
     if (syncedCount > 0) {
       syncedListeners.forEach((listener) => {
         try {

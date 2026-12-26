@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useDiscardDoctorProfile } from '@/api/doctorProfiles';
 import { Colors } from '@/constants/theme';
 import { APP_VERSION_WITH_BUILD } from '@/lib/appVersion';
 import type { BacklogCall, CallSyncState, SyncBacklog } from '@/lib/offline/useSyncBacklog';
@@ -188,6 +190,7 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
   const { lastSyncedAt, isOnline, status, syncNow, content, isFetchingContent, downloadContent } = useSync();
+  const discardProfile = useDiscardDoctorProfile();
   const { flushNow } = useOutbox();
   const upload = useUploadProgress();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -394,18 +397,61 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
                 </View>
               ) : null}
 
-              {/* Doctor profiles queued offline, listed the same way. */}
+              {/* Doctor profiles queued offline, listed the same way. One the
+                  server REFUSED (e.g. already profiled) says so, with its reason
+                  and a Discard: sending it again cannot help (DINFO-FR-018). */}
               {pendingProfiles.length > 0 ? (
                 <View style={styles.patientList}>
-                  {pendingProfiles.map((p) => (
-                    <View key={p.clientLocalId} style={styles.patientRow}>
-                      <Ionicons name="id-card-outline" size={14} color={Colors.textMuted} />
-                      <Text style={styles.patientName} numberOfLines={1}>
-                        {p.profile.doctorName || p.profile.pmdcNumber || 'Doctor profile'}
-                      </Text>
-                      <StateBadge state="pending" />
-                    </View>
-                  ))}
+                  {pendingProfiles.map((p) => {
+                    const refused = p.attempts > 0 && !!p.lastError;
+                    const name = p.profile.doctorName || p.profile.pmdcNumber || 'Doctor profile';
+                    return (
+                      <View key={p.clientLocalId} style={styles.profileBlock}>
+                        <View style={styles.patientRow}>
+                          <Ionicons name="id-card-outline" size={14} color={Colors.textMuted} />
+                          <Text style={styles.patientName} numberOfLines={1}>
+                            {name}
+                          </Text>
+                          {upload?.sending.includes(p.clientLocalId) ? (
+                            <View style={[styles.badge, { backgroundColor: Colors.primaryLight }]}>
+                              <ActivityIndicator size="small" color={Colors.primary} style={styles.sendingSpinner} />
+                              <Text style={[styles.badgeText, { color: Colors.primary }]}>Sending…</Text>
+                            </View>
+                          ) : (
+                            <StateBadge state={refused ? 'rejected' : 'pending'} />
+                          )}
+                        </View>
+                        {refused ? (
+                          <View style={styles.refusedRow}>
+                            <Text style={styles.refusedText} numberOfLines={3}>
+                              Not accepted: {p.lastError}
+                            </Text>
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() =>
+                                Alert.alert(
+                                  'Discard this profile?',
+                                  `The server did not accept the profile of ${name}: ${p.lastError}\n\nIt is removed from this tablet only.`,
+                                  [
+                                    { text: 'Keep', style: 'cancel' },
+                                    {
+                                      text: 'Discard',
+                                      style: 'destructive',
+                                      onPress: () => discardProfile.mutate(p.clientLocalId),
+                                    },
+                                  ],
+                                )
+                              }
+                              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+                            >
+                              <Ionicons name="trash-outline" size={14} color={Colors.danger} />
+                              <Text style={[styles.retryText, { color: Colors.danger }]}>Discard</Text>
+                            </Pressable>
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
                 </View>
               ) : null}
 
@@ -480,11 +526,19 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
 }
 
 /**
- * SYNC-FR-020: the call upload as it runs — a bar of calls sent out of those
- * queued, and the data sent so far — then how it ended, for a few seconds.
+ * SYNC-FR-020 / SYNC-FR-022: the upload as it runs — calls and doctor profiles
+ * together, one bar of items sent out of those queued and the data sent so far
+ * (card photos included) — then how it ended, for a few seconds.
  */
 function UploadBar({ progress }: { progress: UploadProgress }) {
-  const { total, sent, failed, bytes, done, error, dataTotal } = progress;
+  const { total, sent, failed, bytes, done, error, dataTotal, callsTotal, profilesTotal } = progress;
+  // What is going up: "12 calls · 3 doctor profiles", or just one of them.
+  const what = [
+    callsTotal > 0 ? plural(callsTotal, 'call') : null,
+    profilesTotal > 0 ? plural(profilesTotal, 'doctor profile') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   // Counts up one call at a time (useShownSent), so it is seen to be moving.
   const shown = useShownSent(progress);
   const settled = done && shown >= sent;
@@ -494,7 +548,7 @@ function UploadBar({ progress }: { progress: UploadProgress }) {
     ? error
       ? `Upload stopped: ${sent} of ${total} sent`
       : `Upload finished: ${sent} of ${total} sent`
-    : `Sending calls: ${Math.min(total, Math.max(shown, 1))} of ${total}`;
+    : `Sending ${Math.min(total, Math.max(shown, 1))} of ${total}`;
   return (
     <View style={styles.uploadBox}>
       <View style={styles.uploadHead}>
@@ -504,6 +558,7 @@ function UploadBar({ progress }: { progress: UploadProgress }) {
       <View style={styles.uploadTrack}>
         <View style={[styles.uploadFill, { width: `${pct}%`, backgroundColor: tone }]} />
       </View>
+      {what ? <Text style={styles.uploadNet}>{what}</Text> : null}
       <Text style={styles.uploadMeta}>
         {`${formatBytes(total > 0 ? Math.round((dataTotal * Math.min(total, shown)) / total) : 0)} of ${formatBytes(dataTotal)}${settled && failed ? ` · ${failed} not accepted` : ''}${settled && error ? ` · ${error}` : ''}`}
       </Text>
@@ -714,6 +769,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  profileBlock: {
+    gap: 6,
+  },
+  refusedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 22,
+  },
+  refusedText: {
+    flex: 1,
+    fontSize: 12,
+    color: Colors.danger,
   },
   patientName: {
     flex: 1,
