@@ -54,6 +54,7 @@ export function startUploadTimer(kind: UploadKind) {
             up_kbps: Math.round((sentBytes * 8) / ms),
             net_type: (net.net_type as string | null) ?? null,
             net_gen: (net.net_gen as string | null) ?? null,
+            net_link_mbps: (net.net_link_mbps as number | null) ?? null,
           }),
         )
         .catch(() => {});

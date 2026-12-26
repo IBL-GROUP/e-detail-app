@@ -10,12 +10,27 @@ import NetInfo from '@react-native-community/netinfo';
 export async function syncNetworkFields(): Promise<Record<string, string | number | null>> {
   try {
     const state = await NetInfo.fetch();
-    const details = (state.details ?? {}) as { cellularGeneration?: string | null; strength?: number | null };
+    const details = (state.details ?? {}) as {
+      cellularGeneration?: string | null;
+      strength?: number | null;
+      linkSpeed?: number | null;
+      rxLinkSpeed?: number | null;
+      txLinkSpeed?: number | null;
+    };
+    const wifi = state.type === 'wifi';
+    // SYNC-FR-024: the Wi-Fi CONNECTION's speed as the phone reports it, in
+    // Mbps (Android) — what the link is rated at, not what the app gets over
+    // it; rx / tx = its receive and transmit rates. Mobile data has no such
+    // figure: its generation (net_gen) stands for the connection.
+    const mbps = (value: unknown) => (wifi && typeof value === 'number' && value > 0 ? value : null);
     return {
       net_type: state.type ?? null,
       net_gen: state.type === 'cellular' ? (details.cellularGeneration ?? null) : null,
-      net_strength: state.type === 'wifi' && typeof details.strength === 'number' ? details.strength : null,
+      net_strength: wifi && typeof details.strength === 'number' ? details.strength : null,
       net_reachable: state.isInternetReachable == null ? null : state.isInternetReachable ? 1 : 0,
+      net_link_mbps: mbps(details.linkSpeed),
+      net_rx_mbps: mbps(details.rxLinkSpeed),
+      net_tx_mbps: mbps(details.txLinkSpeed),
     };
   } catch {
     return {};
