@@ -100,6 +100,13 @@ interface AuthContextValue {
    * an app restart, when the rep has to sign in again to sync.
    */
   canResumeOnline: boolean;
+  /**
+   * AUTH-FR-013: sign the CURRENT rep in online with their password, without
+   * signing out — for an offline session that cannot upgrade itself (the app was
+   * restarted, so the password typed offline is gone). Throws the friendly
+   * sign-in error (wrong password, weak network…).
+   */
+  resumeOnline: (password: string) => Promise<void>;
 }
 
 /** How often an offline session retries the real login while it can. */
@@ -584,6 +591,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** The rep signing out themselves (the Log out / Sign in again buttons). */
   const logout = () => endSession('user');
 
+  // AUTH-FR-013: online sign-in for the rep already on this tablet. Every queued
+  // call, profile and the offline data stay as they are; once the session has a
+  // server token the next sync uploads them.
+  const resumeOnline = async (password: string) => {
+    const current = userRef.current;
+    if (!current?.username) throw new Error('No one is signed in on this tablet.');
+    await startOnlineSessionHonouringPending(current.username, password);
+  };
+
   // The backend rejected our token (expired at the weekly Sunday boundary, or
   // invalid). End the session so the rep is taken to the login screen.
   //
@@ -794,6 +810,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isSyncingOfflineUsers,
       isOfflineSession,
       canResumeOnline,
+      resumeOnline,
     }),
     [isHydrated, token, user, isSyncingOfflineUsers, isOfflineSession, canResumeOnline],
   );
