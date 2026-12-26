@@ -16,9 +16,9 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 208
+- Requirements: 210
 - Deprecated: 1
-- Implemented: 186
+- Implemented: 188
 - Unconfirmed: 21
 - With any verification (test or test case): 206
 - With an automated test: 10
@@ -154,6 +154,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-FR-015 | Implemented | Each location's Hospital is a select box offering the chosen city's hospitals from the ma… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/profileRules.ts`, `api/doctorProfiles.ts` | DINFO-TC-007 |
 | DINFO-FR-016 | Implemented | No information is repeated on one screen. The form's header title is "Doctor Information"… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/DoctorProfileScreen.tsx`, `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileDetails.tsx` | DINFO-TC-015 |
 | DINFO-FR-017 | Implemented | Every label in Doctor Info (field labels, review and profile row labels, tabs, tags and b… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileDetails.tsx`, `views/doctor-profiles/ApprovalStatus.tsx`, `views/doctor-profiles/AssignedDoctorCard.tsx`, `views/doctor-profiles/CompanySharesField.tsx`, `views/doctor-profiles/index.tsx` | DINFO-TC-015 |
+| DINFO-FR-018 | Implemented | In Sync Details, a queued profile the server REFUSED (a 4xx, e.g. "This doctor (PMDC …) i… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileOutbox.ts`, `views/settings/SyncDetailsModal.tsx` | Manual: profile a doctor the rep already profiled; Sync Details shows Rejected with the reason |
 | DINFO-SEC-001 | Implemented | Screens show only profiles whose ownerId is the signed-in rep. | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts` | DINFO-TC-008 |
 | PAT-API-001 | Implemented | Retry policy is the same as for calls. A per-item 4xx counts as a rejection and the row i… | [patients.md](../domains/patients.md) | `lib/offline/patientOutbox.ts` | PAT-TC-005 |
 | PAT-BR-001 | Implemented | Required: patient name, address, city, contact (complete), Oral/PFS, doctor, speciality, … | [patients.md](../domains/patients.md) | `views/patients/AddPatientModal.tsx` | PAT-TC-002 |
@@ -224,6 +225,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | SYNC-FR-018 | Implemented | On Android a content file whose download is cut off resumes from where it stopped. Bytes … | [sync.md](../domains/sync.md) | `lib/offline/imageCache.ts` | SYNC-TC-016 |
 | SYNC-FR-019 | Implemented | Server data changed. The daily payload carries syncVersion (the server's data version), k… | [sync.md](../domains/sync.md) | `providers/SyncProvider.tsx`, `api/sync.ts`, `lib/offline/callActive.ts`, `views/planned-calls/call-screen/index.tsx`, `lib/offline/runSync.ts`, `lib/offline/syncMeta.ts` | SYNC-TC-017 |
 | SYNC-FR-020 | Implemented | While queued calls upload, Sync Details' Pending changes card shows a progress bar (user,… | [sync.md](../domains/sync.md) | `lib/offline/outbox.ts`, `lib/offline/useUploadProgress.ts`, `lib/net/compressedPost.ts`, `api/calls.ts`, `views/settings/SyncDetailsModal.tsx` | SYNC-TC-019 |
+| SYNC-FR-022 | Implemented | Doctor profiles upload in the SAME run as calls, with one progress bar (user, 26 Dec 2026… | [sync.md](../domains/sync.md) | `lib/offline/outbox.ts`, `lib/offline/doctorProfileOutbox.ts`, `lib/offline/visitingCards.ts`, `views/settings/SyncDetailsModal.tsx` | Manual: queue calls and profiles offline, go online, open Sync Details |
 | SYNC-NFR-001 | Implemented | Screens are online-first. Queries refetch on mount and on reconnect (fresh for 5 min, 1 r… | [sync.md](../domains/sync.md) | `providers/QueryProvider.tsx` | SYNC-TC-006 |
 | SYNC-NFR-002 | Implemented | Sync must not freeze the UI. Cache writes are batched into one notification, the sync yie… | [sync.md](../domains/sync.md) | `lib/offline/runSync.ts`, `providers/SyncProvider.tsx`, `lib/offline/slices.ts`, `lib/offline/persister.ts`, `providers/QueryProvider.tsx`, `api/sync.ts` | SYNC-TC-001 |
 | SYNC-NFR-003 | Implemented | Every foreground sync measures how long the screen was held up: a 50 ms timer that fires … | [sync.md](../domains/sync.md) | `lib/offline/syncProgress.ts`, `providers/SyncProvider.tsx` | SYNC-TC-013 |
@@ -316,7 +318,7 @@ IDs owned by another repository, with how often specs and source comments cite t
 | DOC-BR-008 | 2 |
 | DOC-BR-009 | 2 |
 | DOC-BR-010 | 3 |
-| DOC-BR-011 | 2 |
+| DOC-BR-011 | 4 |
 | DOC-BR-012 | 5 |
 | DOC-BR-019 | 1 |
 | DOC-BR-020 | 1 |

@@ -117,15 +117,111 @@ export interface UploadProgress {
   startedAt: number;
   /** The queued calls' data when the run started, in bytes (before packing). */
   dataTotal: number;
+  /**
+   * SYNC-FR-022: calls and doctor profiles go up in ONE run with one bar — of
+   * `total` / `sent` / `failed`, these many are calls and these profiles.
+   */
+  callsTotal: number;
+  callsSent: number;
+  profilesTotal: number;
+  profilesSent: number;
+  profilesFailed: number;
 }
 let progress: UploadProgress | null = null;
 let batchBytes = 0;
+// Profiles report their own in-flight bytes: their uploads can overlap a call batch.
+let profileBytes = 0;
 let failedCalls = new Set<string>();
+// The uploaders (calls, profiles) taking part in the current run; it ends when
+// the last one leaves.
+let runMembers = 0;
+
+function recount(p: UploadProgress) {
+  p.total = p.callsTotal + p.profilesTotal;
+  p.sent = p.callsSent + p.profilesSent;
+}
+
+/** Join the current upload run, or start one. */
+function openRun(): UploadProgress {
+  if (!progress || progress.done) {
+    progress = {
+      total: 0, sent: 0, failed: 0, bytes: 0, done: false, error: null, sending: [], sendingSince: null,
+      startedAt: Date.now(), dataTotal: 0, callsTotal: 0, callsSent: 0, profilesTotal: 0, profilesSent: 0, profilesFailed: 0,
+    };
+    batchBytes = 0;
+    profileBytes = 0;
+    failedCalls = new Set();
+    runMembers = 0;
+  }
+  runMembers += 1;
+  return progress;
+}
+
+/** Leave the run; the last one out marks it done and clears it a few seconds later. */
+function closeRun() {
+  runMembers = Math.max(0, runMembers - 1);
+  if (runMembers > 0 || !progress || progress.done) return;
+  progress.done = true;
+  emitProgress();
+  const finished = progress;
+  setTimeout(() => {
+    if (progress === finished) {
+      progress = null;
+      emitProgress();
+    }
+  }, DONE_SHOWN_MS);
+}
+
+/** SYNC-FR-022: doctor profiles join the upload run (same bar as calls). */
+export function joinUploadRunWithProfiles(count: number, dataBytes: number): void {
+  const p = openRun();
+  if (p.profilesTotal === 0) {
+    p.profilesTotal = count;
+    p.dataTotal += dataBytes;
+  }
+  recount(p);
+  emitProgress();
+}
+
+/** The profiles in the request on its way now (a card, or a batch); [] when none. */
+export function reportProfilesSending(ids: string[]): void {
+  if (!progress) return;
+  progress.sending = ids;
+  progress.sendingSince = ids.length ? Date.now() : null;
+  emitProgress();
+}
+
+/** Bytes of the profile request on its way; `finished` adds them to the run's total. */
+export function reportProfileBytes(sentBytes: number, finished = false): void {
+  if (!progress) return;
+  if (finished) {
+    progress.bytes += sentBytes;
+    profileBytes = 0;
+  } else {
+    profileBytes = sentBytes;
+  }
+  emitProgress();
+}
+
+/** After a profile batch: how many are still waiting, and how many of them failed. */
+export function reportProfilesSettled(stillWaiting: number, failed: number): void {
+  if (!progress) return;
+  progress.profilesSent = Math.max(0, progress.profilesTotal - stillWaiting);
+  progress.profilesFailed = failed;
+  progress.failed = failedCalls.size + failed;
+  recount(progress);
+  emitProgress();
+}
+
+/** Profiles leave the upload run. */
+export function leaveUploadRunWithProfiles(): void {
+  closeRun();
+}
 const progressListeners = new Set<(p: UploadProgress | null) => void>();
 const DONE_SHOWN_MS = 5_000;
 
 function emitProgress() {
-  const snapshot = progress ? { ...progress, bytes: progress.bytes + batchBytes } : null;
+  const snapshot = progress ? { ...progress, bytes: progress.bytes + batchBytes + profileBytes } : null;
   progressListeners.forEach((listener) => {
     try {
       listener(snapshot);
@@ -152,7 +248,7 @@ function utf8Length(text: string): number {
 
 /** The upload running now (or just finished), or null. */
 export function getUploadProgress(): UploadProgress | null {
-  return progress ? { ...progress, bytes: progress.bytes + batchBytes } : null;
+  return progress ? { ...progress, bytes: progress.bytes + batchBytes + profileBytes } : null;
 }
 
 /** Subscribe to upload progress. Returns unsubscribe. */
@@ -254,35 +350,28 @@ export async function requeueCall(payload: CallTrackingInput): Promise<void> {
  * running doesn't lose its flush — it is replayed once the current one ends.
  */
 export async function flushOutbox(): Promise<void> {
-  // The first flush of a run owns the progress; the batches it drains (and a
-  // flush replayed after it) add to it.
-  const owner = progress == null || progress.done;
-  if (owner && !isFlushing) {
+  // The calls join the run (or start it) once; the batches this flush drains,
+  // and a flush replayed after it, add to it. Doctor profiles may be in the
+  // same run (SYNC-FR-022).
+  let joined = false;
+  if (!isFlushing && (progress == null || progress.done || progress.callsTotal === 0)) {
     const total = (await getQueuedCallIds()).size;
     if (total > 0 && (await NetInfo.fetch()).isConnected) {
       // The data to send, as "x KB of y KB" beside the calls (SYNC-FR-020).
       const rows = await dbGetBatch(QUEUE_SCAN_LIMIT);
       const dataTotal = rows.reduce((sum, row) => sum + utf8Length(row.payload), 0);
-      progress = { total, sent: 0, failed: 0, bytes: 0, done: false, error: null, sending: [], sendingSince: null, startedAt: Date.now(), dataTotal };
-      batchBytes = 0;
-      failedCalls = new Set();
+      const p = openRun();
+      joined = true;
+      p.callsTotal = total;
+      p.dataTotal += dataTotal;
+      recount(p);
       emitProgress();
     }
   }
   try {
     await flushOutboxPass();
   } finally {
-    if (owner && progress && !progress.done) {
-      progress.done = true;
-      emitProgress();
-      const finished = progress;
-      setTimeout(() => {
-        if (progress === finished) {
-          progress = null;
-          emitProgress();
-        }
-      }, DONE_SHOWN_MS);
-    }
+    if (joined) closeRun();
   }
 }
 
@@ -388,8 +477,10 @@ async function flushOutboxPass(): Promise<void> {
         if (callId && !result.success) failedCalls.add(String(callId));
       }
       const waiting = await getQueuedCallIds();
-      progress.sent = Math.max(0, progress.total - waiting.size);
-      progress.failed = [...failedCalls].filter((id) => waiting.has(id)).length;
+      progress.callsSent = Math.max(0, progress.callsTotal - waiting.size);
+      failedCalls = new Set([...failedCalls].filter((id) => waiting.has(id)));
+      progress.failed = failedCalls.size + progress.profilesFailed;
+      recount(progress);
       progress.error = null;
       emitProgress();
     }

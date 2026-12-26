@@ -81,7 +81,11 @@ interface UploadResponse {
  * retried flush re-uploads nothing. Throws on failure so the profile stays
  * queued — it must never be filed without its card.
  */
-export async function uploadPendingVisitingCard(uri: string | undefined): Promise<string> {
+export async function uploadPendingVisitingCard(
+  uri: string | undefined,
+  /** SYNC-FR-022: bytes sent so far, for the upload bar. */
+  onUploadProgress?: (sentBytes: number) => void,
+): Promise<string> {
   const value = String(uri ?? '').trim();
   if (!value || !isLocalAttachment(value)) return value;
 
@@ -94,7 +98,10 @@ export async function uploadPendingVisitingCard(uri: string | undefined): Promis
         : (value.split('/').pop() ?? 'visiting-card'),
       dataUrl,
     },
-    { timeout: UPLOAD_TIMEOUT_MS },
+    {
+      timeout: UPLOAD_TIMEOUT_MS,
+      ...(onUploadProgress ? { onUploadProgress: (e: { loaded: number }) => onUploadProgress(e.loaded) } : {}),
+    },
   )) as unknown as UploadResponse;
 
   if (!response?.storageUrl) {
