@@ -37,7 +37,9 @@ export type UsageEventType =
   | 'logout'
   | 'crash'
   // The day's completed calls as the phone counts them (lib/usage/callCounts.ts).
-  | 'calls';
+  | 'calls'
+  // How fast one upload went, and on what connection (lib/usage/uploadSpeed.ts).
+  | 'upload_speed';
 
 /** The rep an event belongs to — a snapshot, since the queue can outlive a session. */
 export interface UsageUser {

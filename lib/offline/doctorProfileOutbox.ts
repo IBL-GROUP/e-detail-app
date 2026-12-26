@@ -8,6 +8,7 @@ import {
   persistPickedImage,
 } from './patientAttachments';
 import { uploadPendingVisitingCard } from './visitingCards';
+import { startUploadTimer } from '@/lib/usage/uploadSpeed';
 import {
   joinUploadRunWithProfiles,
   leaveUploadRunWithProfiles,
@@ -440,11 +441,15 @@ async function flushDoctorProfileOutboxPass(): Promise<number> {
       let cardBytes = 0;
       try {
         reportProfilesSending([row.client_local_id]);
+        const cardTimer = startUploadTimer('card');
         visitingCardUrl = await uploadPendingVisitingCard(profile.visitingCardUrl, (sent) => {
           cardBytes = sent;
+          cardTimer.progress(sent);
           reportProfileBytes(sent);
         });
         reportProfileBytes(cardBytes, true);
+        // SYNC-FR-023: a card photo is the biggest upload — the best speed sample.
+        if (cardBytes > 0) cardTimer.record();
       } catch (error: any) {
         reportProfileBytes(cardBytes, true);
         await profileMarkFailed(
@@ -474,10 +479,13 @@ async function flushDoctorProfileOutboxPass(): Promise<number> {
     let batchSent = 0;
     try {
       reportProfilesSending(items.map((item) => item.clientId));
+      const batchTimer = startUploadTimer('profiles');
       response = await postProfilesBatch(items, (sent) => {
         batchSent = sent;
+        batchTimer.progress(sent);
         reportProfileBytes(sent);
       });
+      batchTimer.record();
       reportProfileBytes(batchSent, true);
     } catch (error: any) {
       reportProfileBytes(batchSent, true);
