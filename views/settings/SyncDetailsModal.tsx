@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -21,6 +22,7 @@ import { requeueCall, type UploadProgress } from '@/lib/offline/outbox';
 import { formatBytes, useShownSent, useUploadProgress } from '@/lib/offline/useUploadProgress';
 import { useOutbox } from '@/providers/OutboxProvider';
 import { useSync } from '@/providers/SyncProvider';
+import { useAuth } from '@/providers/AuthProvider';
 import { CALL_KIND_LABELS, tallyKeyForStoredKind } from '@/views/planned-calls/callTypes';
 
 interface SyncDetailsModalProps {
@@ -196,8 +198,19 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
+  // AUTH-FR-013: online, but signed in OFFLINE with no way to upgrade (the app
+  // was restarted, so the password typed offline is gone): nothing can be sent
+  // until the rep signs in online. The app's top banner says so, but this
+  // window covers it — and Sync Data Now went through the motions sending
+  // nothing (user, 26 Dec 2026: 372 calls stuck for 10 days).
+  const { isOfflineSession, canResumeOnline, resumeOnline } = useAuth();
+  const needsOnlineSignIn = isOnline && isOfflineSession && !canResumeOnline;
+  const [password, setPassword] = useState('');
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+
   const isBusy = isSubmitting || status === 'syncing';
-  const canSync = isOnline && !isBusy;
+  const canSync = isOnline && !isBusy && !needsOnlineSignIn;
   const {
     pendingCalls,
     rejectedCalls,
@@ -207,6 +220,28 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
     unsyncedTotal,
   } = backlog;
   const showSyncButton = unsyncedTotal > 0 || isBusy;
+
+  // Sign in online, then sync at once: the queue goes up with the new token.
+  const handleSignInAndSync = async () => {
+    if (!password || signingIn) return;
+    setSigningIn(true);
+    setSignInError(null);
+    try {
+      await resumeOnline(password);
+      setPassword('');
+      setIsSubmitting(true);
+      try {
+        await flushNow();
+        await syncNow('sync_details');
+      } finally {
+        setIsSubmitting(false);
+      }
+    } catch (error: any) {
+      setSignInError(String(error?.message ?? 'Could not sign in. Please try again.'));
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   // Upload first, then download — the fresh pull then already reflects the
   // calls that just landed.
@@ -363,6 +398,46 @@ export function SyncDetailsModal({ visible, onClose, backlog }: SyncDetailsModal
                     need the internet.
                   </Text>
                 ) : null}
+              </View>
+            ) : null}
+
+            {needsOnlineSignIn ? (
+              <View style={styles.signInBox}>
+                <Text style={styles.signInTitle}>Signed in offline — nothing can be sent</Text>
+                <Text style={styles.signInText}>
+                  Enter your password to sign in online. Your calls and doctor profiles stay on this
+                  tablet and upload straight after.
+                </Text>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Password"
+                  placeholderTextColor={Colors.textMuted}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!signingIn}
+                  onSubmitEditing={() => void handleSignInAndSync()}
+                  style={styles.signInInput}
+                />
+                {signInError ? <Text style={styles.errorText}>{signInError}</Text> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void handleSignInAndSync()}
+                  disabled={!password || signingIn}
+                  style={({ pressed }) => [
+                    styles.syncButton,
+                    (!password || signingIn) && styles.syncButtonDisabled,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {signingIn ? (
+                    <ActivityIndicator size="small" color={Colors.textOnDark} />
+                  ) : (
+                    <Ionicons name="log-in-outline" size={18} color={Colors.textOnDark} />
+                  )}
+                  <Text style={styles.syncButtonText}>{signingIn ? 'Signing in…' : 'Sign in and sync'}</Text>
+                </Pressable>
               </View>
             ) : null}
 
@@ -752,6 +827,33 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: Colors.secondary,
+  },
+  signInBox: {
+    gap: 10,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.warning,
+    backgroundColor: Colors.warningBg,
+  },
+  signInTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.warning,
+  },
+  signInText: {
+    fontSize: 13,
+    color: Colors.text,
+  },
+  signInInput: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: Colors.text,
+    backgroundColor: Colors.surface,
   },
   errorText: {
     fontSize: 13,

@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 213
+- Requirements: 214
 - Deprecated: 1
-- Implemented: 191
+- Implemented: 192
 - Unconfirmed: 21
-- With any verification (test or test case): 206
+- With any verification (test or test case): 207
 - With an automated test: 10
 
 ## Requirements
@@ -61,6 +61,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | AUTH-FR-010 | Implemented | Offline password change works as follows. The current password is checked against the on-… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `lib/auth/pendingPasswordChange.ts` | AUTH-TC-010 |
 | AUTH-FR-011 | Implemented | While an offline change is queued, signing in online with the new password retries with t… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-010 |
 | AUTH-FR-012 | Implemented | A failed sign-in shows a plain-words message, never a technical one (user, 2 and 9 Dec 20… | [auth.md](../domains/auth.md) | `lib/auth/loginMessages.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-011 |
+| AUTH-FR-013 | Implemented | When the device is online but the rep is in an offline sign-in session that cannot upgrad… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `views/settings/SyncDetailsModal.tsx` | AUTH-TC-012 |
 | AUTH-SEC-001 | Implemented | Plaintext passwords are never written to plain app storage. The one exception is a queued… | [auth.md](../domains/auth.md) | `lib/auth/pendingPasswordChange.ts`, `lib/offline/offlineAuth.ts` | AUTH-TC-010 |
 | AUTH-SEC-002 | Implemented | The offline placeholder token is never sent to the API. | [auth.md](../domains/auth.md) | `config/axios.ts`, `lib/auth/tokenStore.ts` | AUTH-TC-005 |
 | AUTH-SEC-003 | Implemented | Credentials typed for an offline sign-in are held in memory only, and are cleared on upgr… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-005 |
