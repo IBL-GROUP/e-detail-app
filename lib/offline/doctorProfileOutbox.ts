@@ -21,6 +21,7 @@ import { Platform } from 'react-native';
 // Type-only, so this file has no runtime dependency on the api module — which
 // imports THIS one. The same one-way shape as the patient queue.
 import type { DoctorProfileInput } from '@/api/doctorProfiles';
+import { recordUploadError, recordUploadOk } from '@/lib/health/uploadHealth';
 import {
   openDoctorProfileOutbox,
   profileAll,
@@ -487,11 +488,13 @@ async function flushDoctorProfileOutboxPass(): Promise<number> {
       });
       batchTimer.record();
       reportProfileBytes(batchSent, true);
+      void recordUploadOk();
     } catch (error: any) {
       reportProfileBytes(batchSent, true);
       // Network/server failure: keep every row, and leave `attempts` alone —
       // it counts explicit refusals only.
       const message = failureReason(error, 'flush failed');
+      void recordUploadError(error, 'profiles upload failed');
       for (const item of items) {
         await profileMarkFailed(item.clientId, attemptsById.get(item.clientId) ?? 0, message);
       }
