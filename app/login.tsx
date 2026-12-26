@@ -18,7 +18,7 @@ import { LOGIN_MESSAGES, loginErrorMessage } from '@/lib/auth/loginMessages';
 import { AnimatedForceLogo } from '@/components/ui/AnimatedForceLogo';
 
 export default function LoginScreen() {
-  const { isAuthenticated, isHydrated, login, isSyncingOfflineUsers } = useAuth();
+  const { isAuthenticated, isHydrated, login, isSyncingOfflineUsers, signOutNotice } = useAuth();
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -186,10 +186,10 @@ export default function LoginScreen() {
                 </View>
               </View>
 
-              {loginError ? (
+              {loginError || signOutNotice ? (
                 <View style={styles.errorBox}>
                   <Ionicons name="alert-circle-outline" size={18} color={Colors.danger} />
-                  <Text style={styles.errorText}>{loginError}</Text>
+                  <Text style={styles.errorText}>{loginError || signOutNotice}</Text>
                 </View>
               ) : null}
 

@@ -37,6 +37,11 @@ import {
   savePendingPasswordChange,
 } from '@/lib/auth/pendingPasswordChange';
 import { bootstrapPlannedBulk } from '@/lib/offline/plannedBulk';
+import {
+  clearResumeCredentials,
+  readResumeCredentials,
+  saveResumeCredentials,
+} from '@/lib/auth/resumeCredentials';
 import { OFFLINE_SYNC_KEY } from '@/config/app-sync';
 import { recordUsageEvent } from '@/lib/usage/usageLog';
 import { loadPermissions, resetPermissions } from '@/lib/auth/permissions';
@@ -100,6 +105,11 @@ interface AuthContextValue {
    * an app restart, when the rep has to sign in again to sync.
    */
   canResumeOnline: boolean;
+  /**
+   * AUTH-FR-014: why the last session ended when the rep did not choose it
+   * (the server refused the saved password) — shown on the sign-in screen.
+   */
+  signOutNotice: string | null;
   /**
    * AUTH-FR-013: sign the CURRENT rep in online with their password, without
    * signing out — for an offline session that cannot upgrade itself (the app was
@@ -365,6 +375,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     null,
   );
   const [canResumeOnline, setCanResumeOnline] = useState(false);
+  const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
   const upgradingRef = useRef(false);
   // The signed-in rep, for the usage log's sign-out event. The 401 and
   // upgrade handlers are registered once, so they cannot read `user` directly.
@@ -399,6 +410,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         setUser(null);
       } else {
+        // AUTH-FR-014: an offline session survives a restart WITH the saved
+        // sign-in, so it still switches to online by itself.
+        if (isOfflineSessionToken(storedToken)) {
+          const saved = await readResumeCredentials();
+          if (!isMounted) return;
+          if (saved) {
+            pendingCredentialsRef.current = saved;
+            setCanResumeOnline(true);
+          }
+        }
         setAccessToken(storedToken);
         setToken(storedToken);
         setUser(storedSession?.user ?? null);
@@ -496,6 +517,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextSession = await apiLogin(username, password, timeout);
     pendingCredentialsRef.current = null;
     setCanResumeOnline(false);
+    setSignOutNotice(null);
+    void clearResumeCredentials();
     setAccessToken(nextSession.token);
     setToken(nextSession.token);
     setUser(nextSession.user);
@@ -533,6 +556,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ) {
     pendingCredentialsRef.current = { username, password };
     setCanResumeOnline(true);
+    setSignOutNotice(null);
+    await saveResumeCredentials({ username, password });
     setAccessToken(session.token);
     setToken(session.token);
     setUser(session.user);
@@ -574,6 +599,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void recordUsageEvent('logout', userRef.current, { ended_reason: reason });
     pendingCredentialsRef.current = null;
     setCanResumeOnline(false);
+    void clearResumeCredentials();
+    setSignOutNotice(
+      reason === 'credentials_rejected'
+        ? 'Your password has changed. Please sign in again — your calls and profiles are kept on this tablet.'
+        : null,
+    );
     // Logout only drops the session — it intentionally KEEPS all offline data:
     // the React Query cache (doctors / forcing / SKUs / unplanned pool), the
     // downloaded slide images, planned bulk, sync metadata, login mirror, and
@@ -810,9 +841,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isSyncingOfflineUsers,
       isOfflineSession,
       canResumeOnline,
+      signOutNotice,
       resumeOnline,
     }),
-    [isHydrated, token, user, isSyncingOfflineUsers, isOfflineSession, canResumeOnline],
+    [isHydrated, token, user, isSyncingOfflineUsers, isOfflineSession, canResumeOnline, signOutNotice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
