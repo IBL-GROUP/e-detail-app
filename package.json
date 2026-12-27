@@ -19,7 +19,8 @@
     "build:prod": "node ./scripts/bump-version.js && npx eas-cli build --platform android --profile production",
     "postinstall": "patch-package",
     "test:stale-profiles": "node tests/staleProfileCopies.test.cjs && node tests/staleProfileRecheck.test.cjs",
-    "test:upload-outcome": "node tests/uploadOutcome.test.cjs"
+    "test:upload-outcome": "node tests/uploadOutcome.test.cjs",
+    "test:call-counts": "node --test tests/callCounts.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
