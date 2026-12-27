@@ -33,7 +33,13 @@ export function startUploadTimer(kind: UploadKind) {
   const startedAt = Date.now();
   let sentBytes = 0;
   let lastByteAt = startedAt;
+  /** The body's real size on the wire (packed or plain), when known. */
+  let bodyBytes = 0;
   return {
+    /** Pass as the upload's `onBodySize`: the bytes that actually go over the network. */
+    bodySize(bytes: number) {
+      if (bytes > 0) bodyBytes = bytes;
+    },
     progress(loaded: number) {
       if (loaded > sentBytes) {
         sentBytes = loaded;
@@ -41,13 +47,16 @@ export function startUploadTimer(kind: UploadKind) {
       }
     },
     /**
-     * `bodyBytes`: the request's size, for an upload too small for the phone
-     * to report progress on — then timed to the answer instead.
+     * The phone's progress reports are not always whole for a small upload
+     * (1.0.46 logged "1 byte in 4.4 s" for a batch of calls). The body's real
+     * size counts; when progress fell short of it, the upload is timed to the
+     * server's answer.
      */
-    record(bodyBytes = 0) {
+    record(sizeHint = 0) {
       const user = currentUser;
-      if (sentBytes === 0 && bodyBytes > 0) {
-        sentBytes = bodyBytes;
+      const size = Math.max(bodyBytes, sizeHint);
+      if (size > sentBytes) {
+        sentBytes = size;
         lastByteAt = Date.now();
       }
       if (!user || sentBytes <= 0) return;
@@ -60,7 +69,8 @@ export function startUploadTimer(kind: UploadKind) {
             bytes: sentBytes,
             upload_ms: ms,
             // bits ÷ milliseconds = kilobits a second.
-            up_kbps: Math.round((sentBytes * 8) / ms),
+            // At least 1: the report leaves out 0, and every upload counts.
+            up_kbps: Math.max(1, Math.round((sentBytes * 8) / ms)),
             net_type: (net.net_type as string | null) ?? null,
             net_gen: (net.net_gen as string | null) ?? null,
             net_link_mbps: (net.net_link_mbps as number | null) ?? null,

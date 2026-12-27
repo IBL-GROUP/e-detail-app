@@ -406,14 +406,18 @@ async function flushOutboxPass(): Promise<void> {
         emitProgress();
       }
       const timer = startUploadTimer('calls');
-      response = await postCallsBatch(items, (sentBytes) => {
-        batchBytes = sentBytes;
-        timer.progress(sentBytes);
-        emitProgress();
-      });
+      response = await postCallsBatch(
+        items,
+        (sentBytes) => {
+          batchBytes = sentBytes;
+          timer.progress(sentBytes);
+          emitProgress();
+        },
+        timer.bodySize,
+      );
       // SYNC-FR-023: how fast these calls went up, for the usage report —
       // every batch, however small (its size when the phone gave no progress).
-      timer.record(utf8Length(JSON.stringify(items)));
+      timer.record();
       // TEL-FR-005: the server answered — the "still alive" note says so.
       void recordUploadOk();
       if (progress) {
