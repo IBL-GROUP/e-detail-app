@@ -77,8 +77,9 @@ function isContentRejection(status?: number) {
 async function postProfilesBatch(
   profiles: (DoctorProfileInput & { clientId: string })[],
   onUploadProgress?: (sentBytes: number) => void,
+  onBodySize?: (bytes: number) => void,
 ): Promise<BatchProfileResponse> {
-  return postCompressed<BatchProfileResponse>('/doctor-profiles/batch', { profiles }, { onUploadProgress });
+  return postCompressed<BatchProfileResponse>('/doctor-profiles/batch', { profiles }, { onUploadProgress, onBodySize });
 }
 
 /** How many queued profiles to look at when sizing the upload (SYNC-FR-022). */
@@ -481,12 +482,16 @@ async function flushDoctorProfileOutboxPass(): Promise<number> {
     try {
       reportProfilesSending(items.map((item) => item.clientId));
       const batchTimer = startUploadTimer('profiles');
-      response = await postProfilesBatch(items, (sent) => {
-        batchSent = sent;
-        batchTimer.progress(sent);
-        reportProfileBytes(sent);
-      });
-      batchTimer.record(new TextEncoder().encode(JSON.stringify(items)).length);
+      response = await postProfilesBatch(
+        items,
+        (sent) => {
+          batchSent = sent;
+          batchTimer.progress(sent);
+          reportProfileBytes(sent);
+        },
+        batchTimer.bodySize,
+      );
+      batchTimer.record();
       reportProfileBytes(batchSent, true);
       void recordUploadOk();
     } catch (error: any) {

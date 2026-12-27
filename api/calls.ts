@@ -119,8 +119,9 @@ const CALL_BATCH_TIMEOUT_MS = 60_000;
 export const postCallsBatch = async (
   calls: BatchCallItem[],
   onUploadProgress?: (sentBytes: number) => void,
+  onBodySize?: (bytes: number) => void,
 ): Promise<BatchCallResponse> => {
-  return postCompressed<BatchCallResponse>('/calls/batch', { calls }, { timeout: CALL_BATCH_TIMEOUT_MS, onUploadProgress });
+  return postCompressed<BatchCallResponse>('/calls/batch', { calls }, { timeout: CALL_BATCH_TIMEOUT_MS, onUploadProgress, onBodySize });
 };
 
 /** Doctor ids this rep has RECORDED a call for today (from call_tracking). */

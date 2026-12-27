@@ -40,18 +40,30 @@ const statusOf = (error: unknown) =>
 export async function postCompressed<T>(
   url: string,
   body: unknown,
-  { timeout, onUploadProgress }: { timeout?: number; onUploadProgress?: (sentBytes: number) => void } = {},
+  {
+    timeout,
+    onUploadProgress,
+    onBodySize,
+  }: {
+    timeout?: number;
+    onUploadProgress?: (sentBytes: number) => void;
+    /** SYNC-FR-023: the size of the body that actually goes over the network (packed or plain). */
+    onBodySize?: (bytes: number) => void;
+  } = {},
 ): Promise<T> {
   const json = JSON.stringify(body);
+  const plainBytes = () => strToU8(json).length;
   const wait = {
     ...(timeout ? { timeout } : {}),
     ...(onUploadProgress ? { onUploadProgress: (e: { loaded: number }) => onUploadProgress(e.loaded) } : {}),
   };
   if (packingOff || json.length < MIN_CHARS || json.length > MAX_CHARS) {
+    onBodySize?.(plainBytes());
     return axios.post(url, body, wait) as unknown as Promise<T>;
   }
   try {
     const packed = gzipSync(strToU8(json), { level: 6 });
+    onBodySize?.(packed.length);
     return (await axios.post(url, packed, {
       headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
       // Send the packed bytes as they are (axios would otherwise re-encode them).
@@ -62,6 +74,7 @@ export async function postCompressed<T>(
     const status = statusOf(error);
     if (status === 401 || status === 403) throw error;
     console.warn('[upload] packed upload failed, sending plain JSON', status ?? (error as Error)?.message);
+    onBodySize?.(plainBytes());
     const result = (await axios.post(url, body, wait)) as unknown as T;
     packingOff = true;
     return result;
