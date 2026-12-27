@@ -411,8 +411,9 @@ async function flushOutboxPass(): Promise<void> {
         timer.progress(sentBytes);
         emitProgress();
       });
-      // SYNC-FR-023: how fast these calls went up, for the usage report.
-      timer.record();
+      // SYNC-FR-023: how fast these calls went up, for the usage report —
+      // every batch, however small (its size when the phone gave no progress).
+      timer.record(utf8Length(JSON.stringify(items)));
       // TEL-FR-005: the server answered — the "still alive" note says so.
       void recordUploadOk();
       if (progress) {
