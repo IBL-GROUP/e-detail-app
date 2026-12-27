@@ -19,9 +19,9 @@ export function setUploadSpeedUser(user: UsageUser | null): void {
   currentUser = user;
 }
 
-/** Below these an upload is too small or too quick to time fairly. */
-const MIN_BYTES = 8 * 1024;
-const MIN_MS = 200;
+// No minimum size or time: every upload is logged, however small (user,
+// 27 Dec 2026). A small, quick upload reads slower than the connection is,
+// since the start-up time weighs more; the report shows it as measured.
 
 export type UploadKind = 'calls' | 'profiles' | 'card';
 
@@ -40,10 +40,19 @@ export function startUploadTimer(kind: UploadKind) {
         lastByteAt = Date.now();
       }
     },
-    record() {
+    /**
+     * `bodyBytes`: the request's size, for an upload too small for the phone
+     * to report progress on — then timed to the answer instead.
+     */
+    record(bodyBytes = 0) {
       const user = currentUser;
-      const ms = lastByteAt - startedAt;
-      if (!user || sentBytes < MIN_BYTES || ms < MIN_MS) return;
+      if (sentBytes === 0 && bodyBytes > 0) {
+        sentBytes = bodyBytes;
+        lastByteAt = Date.now();
+      }
+      if (!user || sentBytes <= 0) return;
+      // At least 1 ms, so a very quick upload still gives a figure.
+      const ms = Math.max(1, lastByteAt - startedAt);
       void syncNetworkFields()
         .then((net) =>
           recordUsageEvent('upload_speed', user, {

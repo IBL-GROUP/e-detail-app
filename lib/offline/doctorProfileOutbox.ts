@@ -450,7 +450,7 @@ async function flushDoctorProfileOutboxPass(): Promise<number> {
         });
         reportProfileBytes(cardBytes, true);
         // SYNC-FR-023: a card photo is the biggest upload — the best speed sample.
-        if (cardBytes > 0) cardTimer.record();
+        cardTimer.record();
       } catch (error: any) {
         reportProfileBytes(cardBytes, true);
         await profileMarkFailed(
@@ -486,7 +486,7 @@ async function flushDoctorProfileOutboxPass(): Promise<number> {
         batchTimer.progress(sent);
         reportProfileBytes(sent);
       });
-      batchTimer.record();
+      batchTimer.record(new TextEncoder().encode(JSON.stringify(items)).length);
       reportProfileBytes(batchSent, true);
       void recordUploadOk();
     } catch (error: any) {
