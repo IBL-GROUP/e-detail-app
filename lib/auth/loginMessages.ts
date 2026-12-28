@@ -12,10 +12,10 @@ export const LOGIN_MESSAGES = {
   SERVER: 'We could not sign you in right now. Please try again in a few minutes.',
   WEAK_NETWORK:
     'Your internet connection is weak. Please move to a place with better signal, or switch between Wi-Fi and mobile data, then try again.',
-  /** AUTH-FR-015: weak connection and nothing on this tablet to check the ID against offline. */
+  /** AUTH-FR-015: weak connection on the tablet's first sign-in (user's wording, 28 Dec 2026). */
   WEAK_FIRST_SIGN_IN:
-    'Your internet connection is weak or unstable. Signing in for the first time on this tablet needs internet, so please move to a place with better signal, or switch between Wi-Fi and mobile data, then try again.',
-  NO_NETWORK: 'No internet connection. Please turn on mobile data or Wi-Fi and try again.',
+    'You are signing in for the first time with a weak connection. Please connect to a strong internet connection to sign in for the first time.',
+  NO_NETWORK: 'You are signing in with no internet connection. Please turn on mobile data or Wi-Fi and try again.',
   SOMETHING_WRONG: 'Something went wrong. Please try again.',
 } as const;
 

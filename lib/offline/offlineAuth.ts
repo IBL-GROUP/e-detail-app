@@ -116,6 +116,15 @@ export async function hasOfflineCredentialFor(username: string): Promise<boolean
   return !!cred && cred.username === username.trim().toLowerCase();
 }
 
+/**
+ * Whether anyone has ever signed in ONLINE on this tablet (AUTH-FR-015). The
+ * saved credential is written on each online sign-in and kept through logout,
+ * so none means this is the tablet's first sign-in.
+ */
+export async function hasAnyOfflineCredential(): Promise<boolean> {
+  return (await readCredential()) != null;
+}
+
 /** Remove the cached credential (e.g. on logout). */
 export async function clearOfflineCredential(): Promise<void> {
   await writeCredential(null);
