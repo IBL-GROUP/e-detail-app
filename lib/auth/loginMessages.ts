@@ -12,6 +12,9 @@ export const LOGIN_MESSAGES = {
   SERVER: 'We could not sign you in right now. Please try again in a few minutes.',
   WEAK_NETWORK:
     'Your internet connection is weak. Please move to a place with better signal, or switch between Wi-Fi and mobile data, then try again.',
+  /** AUTH-FR-015: weak connection and nothing on this tablet to check the ID against offline. */
+  WEAK_FIRST_SIGN_IN:
+    'Your internet connection is weak or unstable. Signing in for the first time on this tablet needs internet, so please move to a place with better signal, or switch between Wi-Fi and mobile data, then try again.',
   NO_NETWORK: 'No internet connection. Please turn on mobile data or Wi-Fi and try again.',
   SOMETHING_WRONG: 'Something went wrong. Please try again.',
 } as const;
@@ -49,7 +52,11 @@ export function loginResponseError(status: number | undefined, serverMessage: un
   // 5xx with no message of ours: our gateway answering for a backend that is
   // down — our side, not the rep's signal.
   if (!fromOurServer) {
-    return friendlyError(status != null && status >= 500 ? LOGIN_MESSAGES.SERVER : LOGIN_MESSAGES.WEAK_NETWORK);
+    // A proxy's refusal is the signal, not the account: treated as no answer,
+    // so sign-in can go offline (AUTH-FR-015).
+    return status != null && status >= 500
+      ? friendlyError(LOGIN_MESSAGES.SERVER)
+      : friendlyError(LOGIN_MESSAGES.WEAK_NETWORK, { isNetworkError: true });
   }
   if (status === 400) return friendlyError(LOGIN_MESSAGES.MISSING);
   if (status === 401) return friendlyError(LOGIN_MESSAGES.WRONG);

@@ -92,6 +92,15 @@ export async function verifyOfflineUser(
   }
 }
 
+/** Whether the saved login list has this ID or email at all (AUTH-FR-015). */
+export async function isInOfflineUsers(usernameOrEmail: string): Promise<boolean> {
+  const needle = usernameOrEmail.trim().toLowerCase();
+  if (!needle) return false;
+  return (await readOfflineUsers()).some(
+    (u) => u.username?.trim().toLowerCase() === needle || (u.email ?? '').trim().toLowerCase() === needle,
+  );
+}
+
 const matchesAny = (u: OfflineUserRecord, identifiers: string[]) =>
   identifiers.includes(u.username?.trim().toLowerCase() ?? '') ||
   identifiers.includes((u.email ?? '').trim().toLowerCase());
