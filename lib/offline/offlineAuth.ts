@@ -110,6 +110,12 @@ export async function verifyOfflineCredential(
   };
 }
 
+/** Whether this device's last online user is this ID (AUTH-FR-015). */
+export async function hasOfflineCredentialFor(username: string): Promise<boolean> {
+  const cred = await readCredential();
+  return !!cred && cred.username === username.trim().toLowerCase();
+}
+
 /** Remove the cached credential (e.g. on logout). */
 export async function clearOfflineCredential(): Promise<void> {
   await writeCredential(null);

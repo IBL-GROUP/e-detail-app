@@ -19,11 +19,13 @@ import {
   OFFLINE_TOKEN_PREFIX,
 } from '@/lib/auth/tokenStore';
 import {
+  hasOfflineCredentialFor,
   saveOfflineCredential,
   verifyOfflineCredential,
 } from '@/lib/offline/offlineAuth';
 import {
   getOfflineUsersCount,
+  isInOfflineUsers,
   patchOfflineUserPassword,
   saveOfflineUsers,
   verifyOfflineUser,
@@ -203,8 +205,10 @@ async function apiLogin(
     const status = error.response.status;
     // AUTH-FR-004: only "these credentials will not do" (401/403) is a rejection.
     // 5xx, 429 or a proxy's error page while the network comes back is not.
-    throw Object.assign(loginResponseError(status, error.response.data?.message), {
-      rejected: status === 401 || status === 403,
+    const answered = loginResponseError(status, error.response.data?.message);
+    // A proxy's 403 (no message of ours) is the signal, not a rejection.
+    throw Object.assign(answered, {
+      rejected: !answered.isNetworkError && (status === 401 || status === 403),
     });
   }
 
@@ -466,41 +470,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (await isDefinitelyOffline()) {
         throw Object.assign(new Error('offline'), { isNetworkError: true });
       }
-      // The phone has a connection — slow or not, sign in ONLINE: wait for the
-      // server (SIGN_IN_TIMEOUT_MS) rather than switching to the offline check.
+      // The phone has a connection: try the server first (SIGN_IN_TIMEOUT_MS).
       let signedIn;
       try {
         signedIn = await startOnlineSessionHonouringPending(username, password, SIGN_IN_TIMEOUT_MS);
       } catch (error: any) {
-        // Didn't get through. Only if the connection has gone meanwhile is this
-        // an offline sign-in; with a connection still there, say so and let the
-        // rep try again — never quietly switch them to offline.
+        // AUTH-FR-015 (user, 28 Dec 2026): a weak or unstable connection that
+        // never got an answer signs in OFFLINE below, as with no internet; the
+        // offline session goes online by itself once the server answers.
         if (error?.isNetworkError && !(await isDefinitelyOffline())) {
-          throw friendlyError(LOGIN_MESSAGES.WEAK_NETWORK);
+          throw Object.assign(error, { weakNetwork: true });
         }
         throw error;
       }
       void recordUsageEvent('login', signedIn, { mode: 'online' });
     } catch (error: any) {
-      // Offline sign-in only for a phone with no internet (above) — a real
-      // 401/403 must still surface as an invalid-credentials error, and a slow
-      // connection gets the message above. The offline session upgrades itself
-      // once the server answers (see upgradeOfflineSession).
+      // Offline sign-in for a phone with no internet, or with a connection
+      // that got no answer (AUTH-FR-015). A real 401/403 from our server still
+      // surfaces as an invalid-credentials error. The offline session upgrades
+      // itself once the server answers (see upgradeOfflineSession).
       if (error?.isNetworkError) {
         // 1) Any active user via the on-device login mirror.
+        const reason = error?.weakNetwork ? 'weak_network' : 'no_network';
         const mirrorRecord = await verifyOfflineUser(username, password);
         if (mirrorRecord) {
           const session = offlineRecordToSession(mirrorRecord);
           await startOfflineSession(session, username, password);
-          void recordUsageEvent('login', session.user, { mode: 'offline' });
+          void recordUsageEvent('login', session.user, { mode: 'offline', reason });
           return;
         }
         // 2) Fallback: this device's last online user (salted-hash cache).
         const offlineSession = await verifyOfflineCredential(username, password);
         if (offlineSession) {
           await startOfflineSession(offlineSession, username, password);
-          void recordUsageEvent('login', offlineSession.user, { mode: 'offline' });
+          void recordUsageEvent('login', offlineSession.user, { mode: 'offline', reason });
           return;
+        }
+        // Weak connection and this ID was never seen on this tablet (not in the
+        // saved list, not its last user): nothing to check offline, so it is
+        // the first sign-in here and needs the internet (AUTH-FR-015).
+        if (error?.weakNetwork && !(await isInOfflineUsers(username)) && !(await hasOfflineCredentialFor(username))) {
+          throw friendlyError(LOGIN_MESSAGES.WEAK_FIRST_SIGN_IN, { isNetworkError: true });
         }
         // The phone holds every active login (the mirror), so with it present a
         // failed check means the ID or password is wrong — say so (user,

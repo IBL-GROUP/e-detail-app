@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 219
+- Requirements: 220
 - Deprecated: 1
-- Implemented: 197
+- Implemented: 198
 - Unconfirmed: 21
-- With any verification (test or test case): 212
+- With any verification (test or test case): 213
 - With an automated test: 10
 
 ## Requirements
@@ -63,6 +63,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | AUTH-FR-012 | Implemented | A failed sign-in shows a plain-words message, never a technical one (user, 2 and 9 Dec 20… | [auth.md](../domains/auth.md) | `lib/auth/loginMessages.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-011 |
 | AUTH-FR-013 | Implemented | When the device is online but the rep is in an offline sign-in session that cannot upgrad… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `views/settings/SyncDetailsModal.tsx` | AUTH-TC-012 |
 | AUTH-FR-014 | Implemented | An offline sign-in keeps the typed ID and password in the phone's encrypted keychain (exp… | [auth.md](../domains/auth.md) | `lib/auth/resumeCredentials.ts`, `providers/AuthProvider.tsx`, `app/login.tsx` | AUTH-TC-013 |
+| AUTH-FR-015 | Implemented | A weak or unstable connection signs in OFFLINE instead of refusing (user, 28 Dec 2026: "i… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx`, `lib/auth/loginMessages.ts`, `lib/offline/offlineUsers.ts`, `lib/offline/offlineAuth.ts` | AUTH-TC-014 |
 | AUTH-SEC-001 | Implemented | Plaintext passwords are never written to plain app storage. The one exception is a queued… | [auth.md](../domains/auth.md) | `lib/auth/pendingPasswordChange.ts`, `lib/offline/offlineAuth.ts` | AUTH-TC-010 |
 | AUTH-SEC-002 | Implemented | The offline placeholder token is never sent to the API. | [auth.md](../domains/auth.md) | `config/axios.ts`, `lib/auth/tokenStore.ts` | AUTH-TC-005 |
 | AUTH-SEC-003 | Implemented | Credentials typed for an offline sign-in are held in memory only, and are cleared on upgr… | [auth.md](../domains/auth.md) | `providers/AuthProvider.tsx` | AUTH-TC-005 |
