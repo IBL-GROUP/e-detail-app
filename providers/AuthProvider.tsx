@@ -19,6 +19,7 @@ import {
   OFFLINE_TOKEN_PREFIX,
 } from '@/lib/auth/tokenStore';
 import {
+  hasAnyOfflineCredential,
   hasOfflineCredentialFor,
   saveOfflineCredential,
   verifyOfflineCredential,
@@ -509,6 +510,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // itself once the server answers (see upgradeOfflineSession).
       if (error?.isNetworkError) {
         // 1) Any active user via the on-device login mirror.
+        // AUTH-FR-015: the tablet's first sign-in (nobody ever signed in online
+        // here) needs a strong connection — even if part of the login list
+        // got through, it is not signed in offline.
+        if (error?.weakNetwork && !(await hasAnyOfflineCredential())) {
+          throw friendlyError(LOGIN_MESSAGES.WEAK_FIRST_SIGN_IN, { isNetworkError: true });
+        }
         const reason = error?.weakNetwork ? 'weak_network' : 'no_network';
         const mirrorRecord = await verifyOfflineUser(username, password);
         if (mirrorRecord) {

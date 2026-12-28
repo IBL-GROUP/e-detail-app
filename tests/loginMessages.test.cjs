@@ -28,7 +28,9 @@ test('AUTH-FR-015: our own answers never go offline', () => {
   assert.equal(loginResponseError(502, undefined).isNetworkError, undefined);
 });
 
-test('AUTH-FR-015: the first-sign-in message names the weak connection and the internet it needs', () => {
-  assert.match(LOGIN_MESSAGES.WEAK_FIRST_SIGN_IN, /weak or unstable/);
-  assert.match(LOGIN_MESSAGES.WEAK_FIRST_SIGN_IN, /first time on this tablet needs internet/);
+test('AUTH-FR-015: first sign-in and no-internet messages, in the user\'s words', () => {
+  assert.equal(LOGIN_MESSAGES.WEAK_FIRST_SIGN_IN,
+    'You are signing in for the first time with a weak connection. Please connect to a strong internet connection to sign in for the first time.');
+  assert.equal(LOGIN_MESSAGES.NO_NETWORK,
+    'You are signing in with no internet connection. Please turn on mobile data or Wi-Fi and try again.');
 });
