@@ -1,0 +1,24 @@
+{
+  "name": "@iblgroup/visiting-card-check",
+  "version": "0.1.0",
+  "description": "Offline on-device check: is this photo a visiting card? Returns { isVisitingCard, confidence }.",
+  "main": "build/index",
+  "types": "build/index.d.ts",
+  "files": [
+    "build",
+    "assets",
+    "app.plugin.js",
+    "README.md"
+  ],
+  "dependencies": {
+    "jpeg-js": "^0.4.4"
+  },
+  "peerDependencies": {
+    "expo-asset": "*",
+    "expo-image-manipulator": "*",
+    "onnxruntime-react-native": ">=1.22.0",
+    "react-native": "*"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

@@ -16,11 +16,11 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 219
+- Requirements: 221
 - Deprecated: 1
-- Implemented: 197
+- Implemented: 199
 - Unconfirmed: 21
-- With any verification (test or test case): 212
+- With any verification (test or test case): 214
 - With an automated test: 10
 
 ## Requirements
@@ -133,6 +133,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-BR-017 | Implemented | Practice Type Location (Step 3, labelled "Practice Type" before 2026-11-19; the stored fi… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileDetails.tsx` | DINFO-TC-016 |
 | DINFO-BR-018 | Implemented | A doctor can't be at two practice locations at the same time. On each location's OPD Days… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileForm.tsx` | — |
 | DINFO-BR-019 | Implemented | The Speciality picker on every practice location lists the specialities the server sends … | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts`, `views/doctor-profiles/ProfileForm.tsx` | — |
+| DINFO-BR-020 | Implemented | Visiting-card check (DINFO-FR-019), decided by the user on 28 Dec 2026. A photo counts as… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/VisitingCardPicker.tsx`, `lib/visitingCardCheck.ts` | DINFO-TC-019 |
 | DINFO-DATA-001 | Implemented | DoctorProfileInput = all profile fields (camelCase strings, plus otherCompanyPrescribers:… | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts`, `lib/offline/doctorProfileOutbox.ts` | DINFO-TC-006 |
 | DINFO-DATA-002 | Implemented | Queue: SQLite table doctor_profile_outbox (native; web: IndexedDB e-detail-doctor-profile… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileOutboxStore.ts`, `lib/offline/doctorProfileOutboxStore.web.ts`, `lib/offline/doctorProfileDrafts.ts` | DINFO-TC-005 |
 | DINFO-DATA-003 | Implemented | The profile payload adds practiceSites: an ordered array of N objects {speciality, city, … | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts`, `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/ProfileForm.tsx`, `lib/offline/persister.ts` | DINFO-TC-009 |
@@ -157,6 +158,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-FR-016 | Implemented | No information is repeated on one screen. The form's header title is "Doctor Information"… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/DoctorProfileScreen.tsx`, `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileDetails.tsx` | DINFO-TC-015 |
 | DINFO-FR-017 | Implemented | Every label in Doctor Info (field labels, review and profile row labels, tabs, tags and b… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileDetails.tsx`, `views/doctor-profiles/ApprovalStatus.tsx`, `views/doctor-profiles/AssignedDoctorCard.tsx`, `views/doctor-profiles/CompanySharesField.tsx`, `views/doctor-profiles/index.tsx` | DINFO-TC-015 |
 | DINFO-FR-018 | Implemented | In Sync Details, a queued profile the server REFUSED (a 4xx, e.g. "This doctor (PMDC …) i… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileOutbox.ts`, `views/settings/SyncDetailsModal.tsx` | Manual: profile a doctor the rep already profiled; Sync Details shows Rejected with the reason |
+| DINFO-FR-019 | Implemented | On native, every visiting-card photo is checked on the phone, offline, right after it is … | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/VisitingCardPicker.tsx`, `lib/visitingCardCheck.ts`, `packages/visiting-card-check/`, `public/ort/` | DINFO-TC-019 |
 | DINFO-SEC-001 | Implemented | Screens show only profiles whose ownerId is the signed-in rep. | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts` | DINFO-TC-008 |
 | PAT-API-001 | Implemented | Retry policy is the same as for calls. A per-item 4xx counts as a rejection and the row i… | [patients.md](../domains/patients.md) | `lib/offline/patientOutbox.ts` | PAT-TC-005 |
 | PAT-BR-001 | Implemented | Required: patient name, address, city, contact (complete), Oral/PFS, doctor, speciality, … | [patients.md](../domains/patients.md) | `views/patients/AddPatientModal.tsx` | PAT-TC-002 |
@@ -249,7 +251,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Known gaps and open questions
 
-62 recorded, 59 open. Each needs a decision from its owner. Resolve it in its spec, then regenerate.
+63 recorded, 60 open. Each needs a decision from its owner. Resolve it in its spec, then regenerate.
 
 | Gap | Status | Observation | Spec |
 |---|---|---|---|
@@ -286,6 +288,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-GAP-005 | Open | The server's assigned/filled meta is ignored and the counts are computed on the device. The search placeholder omits specialty. Usage track… | [doctor-info.md](../domains/doctor-info.md) |
 | DINFO-GAP-006 | Open | Profile routes have no permission gate (see PERM-GAP-001). | [doctor-info.md](../domains/doctor-info.md) |
 | DINFO-GAP-007 | Resolved | With no upper limit on practice locations, a mistyped large N (for example 50) builds 50 location cards, all required. The product owner ch… | [doctor-info.md](../domains/doctor-info.md) |
+| DINFO-GAP-008 | Open | The visiting-card model (DINFO-FR-019) is zero-shot TinyCLIP-ViT-8M (MIT licence, int8, 8.8 MB): it compares the photo with text descriptio… | [doctor-info.md](../domains/doctor-info.md) |
 | PAT-GAP-001 | Open | On web, a queue write that exceeds storage quota is swallowed, so the save "succeeds" but nothing is stored. Photos are stored uncompressed… | [patients.md](../domains/patients.md) |
 | PAT-GAP-002 | Open | The patient queue has no owner column. On a shared phone, the previous rep's pending patients appear in the next rep's list and upload unde… | [patients.md](../domains/patients.md) |
 | PAT-GAP-003 | Open | A row removed after 5 rejections disappears silently, and its local photos are not deleted. | [patients.md](../domains/patients.md) |

@@ -73,7 +73,9 @@
       ],
       "expo-font",
       "expo-secure-store",
-      "@sentry/react-native"
+      "@sentry/react-native",
+      "onnxruntime-react-native",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
