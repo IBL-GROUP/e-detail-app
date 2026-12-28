@@ -365,6 +365,10 @@ function toLoginIdentifier(input: string): string {
   return trimmed.includes('@') ? trimmed : `${trimmed}${LOGIN_EMAIL_DOMAIN}`;
 }
 
+/** AUTH-FR-016: shown on the sign-in screen after the start-up sign-out. */
+const SIGN_IN_AGAIN_NOTICE =
+  'Please sign in again to send your saved work. Your calls and doctor profiles are kept on this tablet and upload after you sign in.';
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -422,6 +426,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (saved) {
             pendingCredentialsRef.current = saved;
             setCanResumeOnline(true);
+          } else {
+            // AUTH-FR-016 (user, 28 Dec 2026): an offline session with no saved
+            // sign-in (started on a build before AUTH-FR-014) could never go
+            // online by itself — it only asked for the password in Sync
+            // Details. Sign out at once instead; every queued call and profile
+            // stays on the tablet and uploads after the next sign-in.
+            void recordUsageEvent('logout', storedSession?.user ?? null, { ended_reason: 'no_saved_sign_in' });
+            await writeStoredSession(null);
+            setAccessToken(null);
+            setToken(null);
+            setUser(null);
+            setSignOutNotice(SIGN_IN_AGAIN_NOTICE);
+            setIsHydrated(true);
+            return;
           }
         }
         setAccessToken(storedToken);
