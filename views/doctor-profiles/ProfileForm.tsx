@@ -99,7 +99,7 @@ const numeric = (value: string, max: number) => value.replace(/[^0-9]/g, '').sli
  * A DINFO-BR-013 speciality-clash message (see siteClashes), ending with the
  * earlier location's name (DINFO-BR-014).
  */
-const CLASH_MESSAGE = /( \((Primary|Secondary|Location \d+)\)| isn't related to [^.]+)\.$/;
+const CLASH_MESSAGE = /( already on (Primary|Secondary|Location \d+)| isn't related to [^.]+)\.$/;
 
 /** The PMDC register's half of the profile. */
 type Identity = Pick<
@@ -586,7 +586,7 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
           'Not saved — the visiting card photo is no longer available. Please capture it again.';
         setForm((prev) => ({ ...prev, visitingCardUrl: '' }));
         setStep(0);
-        setErrors({ visitingCardUrl: 'Capture the visiting card again' });
+        setErrors({ visitingCardUrl: 'Capture again.' });
         setSubmitMessage(message);
         Alert.alert('Capture the card again', message);
         return;

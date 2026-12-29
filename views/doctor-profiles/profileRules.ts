@@ -75,7 +75,7 @@ export const PRACTICE_TYPES = ['Private', 'Hospital', 'Both'];
 /** DINFO-BR-017: "Both" needs more than one practice location. */
 export const PRACTICE_TYPE_BOTH = 'Both';
 export const BOTH_NEEDS_LOCATIONS_MSG =
-  'Select Private or Hospital — Both needs more than 1 practice location.';
+  'Both needs 2+ locations.';
 /** True when "Both" may be chosen for this No. Of Practice Locations (DINFO-BR-017). */
 export const canChooseBoth = (practiceLocations: string) =>
   isValidPracticeLocations(practiceLocations) && Number(practiceLocations) > 1;
@@ -135,12 +135,12 @@ export function opdToOptions(from: string): string[] {
 /** Why an OPD Timing is refused, or null. Old free-text times off the list are left alone. */
 export function opdTimingProblem(value: string): string | null {
   const { from, to } = splitOpdTiming(value);
-  if (!from || !to) return 'Select both From and To.';
-  if (from === to) return 'To must be later than From.';
+  if (!from || !to) return 'Pick From and To.';
+  if (from === to) return 'To must be after From.';
   if (!OPD_TIMES.includes(from) || !OPD_TIMES.includes(to)) return null;
   const allowed = opdToOptions(from);
   if (!allowed.includes(to)) {
-    return `An OPD runs at most ${MAX_OPD_HOURS} hours: pick a To time from ${allowed[0]} to ${allowed[allowed.length - 1]}.`;
+    return `Max ${MAX_OPD_HOURS} hours.`;
   }
   return null;
 }
@@ -333,7 +333,7 @@ export function opdDayClashes(sites: PracticeSite[]): Record<string, string> {
     const clash = splitOpdDays(site.opdDays).filter((day) => earlier.has(day));
     if (clash.length) {
       errors[siteKey(index, 'opdDays')] =
-        `${clash.join(', ')} ${clash.length === 1 ? 'is' : 'are'} already taken at ${earlier.get(clash[0])} at the same time.`;
+        `${clash.join(', ')} taken at ${earlier.get(clash[0])}.`;
     }
   });
   return errors;
@@ -483,7 +483,7 @@ export const isPmdc = (value: string) => /^[A-Za-z0-9-]{3,20}$/.test(value);
 const isNonNegativeNumeric = (value: string) =>
   /^\d+(\.\d+)?$/.test(value) && Number(value) >= 0;
 
-const REQUIRED_MSG = 'This field is required';
+const REQUIRED_MSG = 'Required.';
 
 /** Validate the whole profile against the BRD's field-level rules. */
 /** DINFO-BR-020: a doctor's age is a whole number from 20 to 95. */
@@ -493,7 +493,7 @@ export function ageProblem(value: string): string | null {
   const text = (value ?? '').trim();
   const age = Number(text);
   if (!/^\d+$/.test(text) || age < MIN_DOCTOR_AGE || age > MAX_DOCTOR_AGE) {
-    return `Enter an age from ${MIN_DOCTOR_AGE} to ${MAX_DOCTOR_AGE}.`;
+    return `Age must be ${MIN_DOCTOR_AGE}–${MAX_DOCTOR_AGE}.`;
   }
   return null;
 }
@@ -504,12 +504,11 @@ export function ageProblem(value: string): string | null {
  * (03333333333, 03232323232), repeat a block of up to 4 digits (03432432432,
  * 03123412341), or the last 7 repeat a block of up to 3 digits (03451231231)
  * or run in order (1234567, 7654321).
- * `label` starts the message ("Cell number", "WhatsApp number").
  */
-export function phoneProblem(value: string, label: string): string | null {
+export function phoneProblem(value: string): string | null {
   const digits = (value ?? '').replace(/\D/g, '');
-  if (digits.length !== 11) return `${label} must be exactly 11 digits.`;
-  if (!/^03[0-5]/.test(digits)) return `${label} must start with 030 to 035.`;
+  if (digits.length !== 11) return 'Must be 11 digits.';
+  if (!/^03[0-5]/.test(digits)) return 'Must start with 030–035.';
   const rest = digits.slice(2);
   const last7 = digits.slice(4);
   const steps = [...last7].slice(1).map((d, i) => Number(d) - Number(last7[i]));
@@ -520,7 +519,7 @@ export function phoneProblem(value: string, label: string): string | null {
   const blockRepeat =
     [1, 2, 3, 4].some((p) => repeats(rest, p)) || [1, 2, 3].some((p) => repeats(last7, p));
   if (new Set(rest).size <= 2 || blockRepeat || inOrder) {
-    return `${label} looks made up. Enter the doctor's real number.`;
+    return 'Invalid number.';
   }
   return null;
 }
@@ -534,9 +533,9 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
   // The PMDC lookup must have completed before anything else counts.
   if (!isRequired(form.doctorName)) {
     errors.pmdcNumber =
-      'Enter a valid PMDC number and verify it to fetch the practitioner details first.';
+      'Verify the PMDC number first.';
   } else if (!isPmdc(form.pmdcNumber || '')) {
-    errors.pmdcNumber = 'Enter a valid PMDC number.';
+    errors.pmdcNumber = 'Invalid PMDC number.';
   }
 
   req('visitingCardUrl');
@@ -551,7 +550,7 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
 
   // DINFO-BR-009
   if (isRequired(form.practiceLocations) && !isValidPracticeLocations(form.practiceLocations)) {
-    errors.practiceLocations = `Enter a number from ${MIN_PRACTICE_LOCATIONS} to ${MAX_PRACTICE_LOCATIONS}.`;
+    errors.practiceLocations = `Pick ${MIN_PRACTICE_LOCATIONS}–${MAX_PRACTICE_LOCATIONS}.`;
   }
   // DINFO-BR-017
   if (form.practiceType === PRACTICE_TYPE_BOTH && !canChooseBoth(form.practiceLocations)) {
@@ -560,10 +559,10 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
   // DINFO-BR-020
   const ageError = ageProblem(form.age || '');
   if (ageError) errors.age = ageError;
-  const cellError = phoneProblem(form.cellNo || '', 'Cell number');
+  const cellError = phoneProblem(form.cellNo || '');
   if (!isRequired(form.cellNo) || digitsOnly(form.cellNo || '') === PK_MOBILE_PREFIX) errors.cellNo = REQUIRED_MSG;
   else if (cellError) errors.cellNo = cellError;
-  const whatsappError = phoneProblem(form.whatsappNo || '', 'WhatsApp number');
+  const whatsappError = phoneProblem(form.whatsappNo || '');
   if (!isRequired(form.whatsappNo) || digitsOnly(form.whatsappNo || '') === PK_MOBILE_PREFIX) errors.whatsappNo = REQUIRED_MSG;
   else if (whatsappError) errors.whatsappNo = whatsappError;
   const shareError = validateShares(form.otherCompanyPrescribers);
@@ -590,20 +589,20 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
       if (!isRequired(site[field])) errors[siteKey(index, field)] = REQUIRED_MSG;
     }
     if (isOtherHospital(site.hospital)) {
-      errors[siteKey(index, 'hospital')] = "Enter the hospital's name.";
+      errors[siteKey(index, 'hospital')] = 'Enter hospital name.';
     }
     if (isRequired(site.opdTiming)) {
       const opdError = opdTimingProblem(site.opdTiming);
       if (opdError) errors[siteKey(index, 'opdTiming')] = opdError;
     }
     if (!isNonNegativeNumeric(site.fee || '')) {
-      errors[siteKey(index, 'fee')] = 'Enter a valid non-negative fee.';
+      errors[siteKey(index, 'fee')] = 'Numbers only.';
     }
     if (!isNonNegativeNumeric(site.avgTime || '')) {
-      errors[siteKey(index, 'avgTime')] = 'Enter avg time in minutes (numbers only).';
+      errors[siteKey(index, 'avgTime')] = 'Minutes only.';
     }
     if (!isNonNegativeNumeric(site.patientsPerDay || '')) {
-      errors[siteKey(index, 'patientsPerDay')] = 'Enter a valid non-negative number.';
+      errors[siteKey(index, 'patientsPerDay')] = 'Numbers only.';
     }
   });
   return { ...opdDayClashes(sites), ...errors, ...siteClashes(sites) };
@@ -662,7 +661,6 @@ export function siteClashes(sites: PracticeSite[]): Record<string, string> {
       if (!isRequired(other.city) || !isRequired(other.hospital)) continue;
       if (siteKeyPart(other.city) !== siteKeyPart(site.city)) continue;
       if (siteKeyPart(other.hospital) !== siteKeyPart(site.hospital)) continue;
-      const hospital = site.hospital.trim();
       if (
         isRequired(site.speciality) &&
         isRequired(other.speciality) &&
@@ -674,7 +672,7 @@ export function siteClashes(sites: PracticeSite[]): Record<string, string> {
       }
       if (isRequired(site.session) && site.session === other.session) {
         errors[siteKey(index, 'session')] =
-          `${hospital} already has a ${site.session} OPD. Pick the other session or another hospital (${siteLabel(first)}).`;
+          `${site.session} already on ${siteLabel(first)}.`;
         break;
       }
     }
@@ -718,17 +716,17 @@ export function filledShares(shares: CompanyShare[]): CompanyShare[] {
 /** At least one company, each named once with a share > 0, totalling 100%. */
 function validateShares(shares: CompanyShare[]): string | null {
   const filled = filledShares(shares);
-  if (!filled.length) return 'Add at least one company with a percentage.';
+  if (!filled.length) return 'Add at least one company.';
 
   const names = filled.map((row) => (row.company || '').trim()).filter(Boolean);
-  if (names.length !== filled.length) return 'Enter a company name for every percentage row.';
+  if (names.length !== filled.length) return 'Pick a company for each row.';
   if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) {
-    return 'Each company can only be entered once.';
+    return 'Company repeated.';
   }
   if (filled.some((row) => !(Number(row.percent) > 0))) {
-    return 'Each company percentage must be greater than 0.';
+    return '% must be above 0.';
   }
   const total = filled.reduce((sum, row) => sum + (Number(row.percent) || 0), 0);
-  if (total !== 100) return `Percentages must total 100% (currently ${total}%).`;
+  if (total !== 100) return `Total must be 100% (now ${total}%).`;
   return null;
 }
