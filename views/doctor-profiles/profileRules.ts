@@ -610,22 +610,73 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
 }
 
 /**
- * DINFO-BR-013: the same speciality at the same hospital (same city) twice,
- * reported on the later location's speciality. Also run as soon as one of
- * those fields is chosen, not only on Next.
+ * DINFO-BR-013: specialities a doctor can really hold together. One doctor may sit at
+ * the same hospital in the Morning with one and in the Evening with a related
+ * one (a Physician who runs a diabetes clinic in the evening); unrelated ones
+ * (Cardiologist + Dentist) are a mistake. A speciality may be in more than one
+ * family; one in none (Dentist, Dermatologist, Psychiatrist…) is related only
+ * to itself. Names are matched case-insensitively.
+ */
+export const SPECIALITY_FAMILIES: string[][] = [
+  // Medicine and its sub-specialities
+  ['physician', 'family physician', 'general practitioner', 'rmo', 'emergency physician', 'diabetologist',
+    'endocrinologist', 'gastro', 'gastroenterologist', 'hepatologist', 'cardiologist', 'pulmonologist',
+    'chest specialist', 'rheumatology', 'nephrologist', 'hematologist', 'geriatrician', 'critical care specialist',
+    'infectious disease specialist', 'allergist / immunologist', 'neuro', 'neuro physician', 'oncologist',
+    'nutritionist / dietitian'],
+  // Surgery and its branches
+  ['surgeon', 'cardiac surgeon', 'neuro surgeon', 'urologist', 'plastic surgeon', 'pediatric surgeon',
+    'vascular surgeon', 'orthopaedics', 'orthopedician', 'ent specialist'],
+  // Children
+  ['paediatrician', 'neonatologist', 'pediatric surgeon'],
+  // Anaesthesia, pain and critical care
+  ['anesthesia', 'pain specialist', 'critical care specialist'],
+  // Bones and pain
+  ['orthopaedics', 'orthopedician', 'pain specialist'],
+];
+
+const specialityKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** True when two specialities are the same or in one family (SPECIALITY_FAMILIES). */
+export function relatedSpecialities(a: string, b: string): boolean {
+  const x = specialityKey(a);
+  const y = specialityKey(b);
+  if (x === y) return true;
+  return SPECIALITY_FAMILIES.some((family) => family.includes(x) && family.includes(y));
+}
+
+/**
+ * DINFO-BR-013: two locations at the same hospital (same city). Real life decides:
+ *  - an unrelated speciality is refused, on the later location's Speciality;
+ *  - the same session (Morning + Morning) is refused, on its Session — a
+ *    doctor sits at one hospital once per session;
+ *  - the other session with the same or a related speciality is fine.
+ * Every message ends with the earlier location's name, e.g. "(Primary)."
  */
 export function siteClashes(sites: PracticeSite[]): Record<string, string> {
   const errors: Record<string, string> = {};
-  const seen = new Map<string, number>();
   sites.forEach((site, index) => {
-    if (!isRequired(site.city) || !isRequired(site.hospital) || !isRequired(site.speciality)) return;
-    const key = [site.city, site.hospital, site.speciality].map(siteKeyPart).join('\u0000');
-    const first = seen.get(key);
-    if (first == null) {
-      seen.set(key, index);
-    } else {
-      errors[siteKey(index, 'speciality')] =
-        `${site.speciality} is already entered for ${site.hospital.trim()} (${siteLabel(first)}).`;
+    if (!isRequired(site.city) || !isRequired(site.hospital)) return;
+    for (let first = 0; first < index; first += 1) {
+      const other = sites[first];
+      if (!isRequired(other.city) || !isRequired(other.hospital)) continue;
+      if (siteKeyPart(other.city) !== siteKeyPart(site.city)) continue;
+      if (siteKeyPart(other.hospital) !== siteKeyPart(site.hospital)) continue;
+      const hospital = site.hospital.trim();
+      if (
+        isRequired(site.speciality) &&
+        isRequired(other.speciality) &&
+        !relatedSpecialities(site.speciality, other.speciality)
+      ) {
+        errors[siteKey(index, 'speciality')] =
+          `${site.speciality} isn't related to ${other.speciality} at ${hospital}. Check the speciality (${siteLabel(first)}).`;
+        break;
+      }
+      if (isRequired(site.session) && site.session === other.session) {
+        errors[siteKey(index, 'session')] =
+          `${hospital} already has a ${site.session} OPD. Pick the other session or another hospital (${siteLabel(first)}).`;
+        break;
+      }
     }
   });
   return errors;

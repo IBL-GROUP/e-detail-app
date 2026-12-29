@@ -128,7 +128,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-BR-010 | Implemented | Every location requires the fields DINFO-BR-004 requires of the primary practice (special… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts` | DINFO-TC-009 |
 | DINFO-BR-011 | Implemented | Changing N: raising it adds empty locations at the end. Lowering it hides the locations b… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/profileRules.ts` | DINFO-TC-009 |
 | DINFO-BR-012 | Implemented | Every location offers the full speciality list. Choosing a speciality at one location nev… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/ProfileForm.tsx` | DINFO-TC-009 |
-| DINFO-BR-013 | Implemented | The same doctor cannot have the same speciality at the same hospital twice. Two locations… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/ProfileForm.tsx` | DINFO-TC-009 |
+| DINFO-BR-013 | Implemented | Two locations at the same hospital (same city and hospital, trimmed, case-insensitive) fo… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/ProfileForm.tsx` | DINFO-TC-009 |
 | DINFO-BR-014 | Implemented | Practice locations are named by position: the 1st is "Primary", the 2nd is "Secondary", a… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileForm.tsx`, `views/doctor-profiles/ProfileDetails.tsx` | DINFO-TC-009, DINFO-TC-011 |
 | DINFO-BR-015 | Implemented | A rejected profile cannot be edited or captured again by the rep: DINFO-FR-002 (captured … | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/DoctorProfileScreen.tsx`, `views/doctor-profiles/ApprovalStatus.tsx` | DINFO-TC-013 |
 | DINFO-BR-016 | Implemented | Coverage is unchanged by approval: the "{filled}/{assigned} Filled" count, the progress b… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/index.tsx`, `api/doctorProfiles.ts` | DINFO-TC-012 |
@@ -334,7 +334,6 @@ IDs owned by another repository, with how often specs and source comments cite t
 | DOC-BR-011 | 4 |
 | DOC-BR-012 | 5 |
 | DOC-BR-019 | 1 |
-| DOC-BR-020 | 1 |
 | DOC-BR-021 | 1 |
 | DOC-BR-022 | 1 |
 | DOC-BR-024 | 3 |
