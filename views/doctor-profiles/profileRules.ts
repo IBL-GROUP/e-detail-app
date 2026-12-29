@@ -579,13 +579,12 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
  * the later location. Keys are siteKey(index, field).
  */
 /**
- * DINFO-BR-022: what a location's numbers may be (prod, 2026-12-29: median fee Rs 500,
- * 99% at or under Rs 4,500; median 10 min and 28 patients a day).
+ * DINFO-BR-022: what a location's numbers may be (set by the product owner, 2026-12-29).
  */
 export const SITE_NUMBER_LIMITS = {
-  fee: { min: 100, max: 20000, message: 'Rs 100–20,000.' },
+  fee: { min: 10, max: 500000, message: 'Rs 10–500,000.' },
   avgTime: { min: 1, max: 150, message: '1–150 min.' },
-  patientsPerDay: { min: 1, max: 300, message: '1–300.' },
+  patientsPerDay: { min: 1, max: 999, message: '1–999.' },
 } as const;
 
 /** "Numbers only." / "Minutes only." for a non-number, the range message when outside it, else null. */
