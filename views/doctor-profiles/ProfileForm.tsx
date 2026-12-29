@@ -99,7 +99,7 @@ const numeric = (value: string, max: number) => value.replace(/[^0-9]/g, '').sli
  * A DINFO-BR-013 speciality-clash message (see siteClashes), ending with the
  * earlier location's name (DINFO-BR-014).
  */
-const CLASH_MESSAGE = / is already entered for .* \((Primary|Secondary|Location \d+)\)\.$/;
+const CLASH_MESSAGE = / \((Primary|Secondary|Location \d+)\)\.$/;
 
 /** The PMDC register's half of the profile. */
 type Identity = Pick<
@@ -404,17 +404,19 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
     setForm((prev) => ({ ...prev, practiceSites: withChange(prev.practiceSites) }));
     (Object.keys(changes) as SiteField[]).forEach((field) => clearError(siteKey(index, field)));
 
-    // DINFO-BR-013: a speciality clash shows the moment the speciality, city
-    // or hospital that causes it is chosen — and goes once it is resolved.
-    // It is reported on the later location, which may be another card.
-    if ('speciality' in changes || 'hospital' in changes || 'city' in changes) {
+    // DINFO-BR-013: a same-hospital clash shows the moment the speciality,
+    // city, hospital or session that causes it is chosen — and goes once it is
+    // resolved. It is reported on the later location, which may be another card.
+    if ('speciality' in changes || 'hospital' in changes || 'city' in changes || 'session' in changes) {
       const clashes = siteClashes(
         visibleSites({ ...form, practiceSites: withChange(form.practiceSites) }),
       );
       setErrors((prev) => {
         const next = { ...prev };
         for (const key of Object.keys(next)) {
-          if (key.endsWith('.speciality') && CLASH_MESSAGE.test(next[key])) delete next[key];
+          if ((key.endsWith('.speciality') || key.endsWith('.session')) && CLASH_MESSAGE.test(next[key])) {
+            delete next[key];
+          }
         }
         return { ...next, ...clashes };
       });
