@@ -1,6 +1,6 @@
 /* global __dirname */
 /**
- * DINFO-TC-018: the Doctor Profiling list must re-check stale phone copies on
+ * DINFO-TC-018: the Doctor Data Capture list must re-check stale phone copies on
  * every successful download, even when the server returns the same list.
  *
  * Uses the real @tanstack/query-core (the library the app uses) and React's
