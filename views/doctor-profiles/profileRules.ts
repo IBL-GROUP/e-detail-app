@@ -651,7 +651,7 @@ export function relatedSpecialities(a: string, b: string): boolean {
  *  - the same session (Morning + Morning) is refused, on its Session — a
  *    doctor sits at one hospital once per session;
  *  - the other session with the same or a related speciality is fine.
- * Every message ends with the earlier location's name, e.g. "(Primary)."
+ * The session message ends with the earlier location's name, e.g. "(Primary)."
  */
 export function siteClashes(sites: PracticeSite[]): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -669,7 +669,7 @@ export function siteClashes(sites: PracticeSite[]): Record<string, string> {
         !relatedSpecialities(site.speciality, other.speciality)
       ) {
         errors[siteKey(index, 'speciality')] =
-          `${site.speciality} isn't related to ${other.speciality} at ${hospital}. Check the speciality (${siteLabel(first)}).`;
+          `${site.speciality} isn't related to ${other.speciality}.`;
         break;
       }
       if (isRequired(site.session) && site.session === other.session) {
