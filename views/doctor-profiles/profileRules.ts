@@ -121,6 +121,29 @@ export function joinOpdTiming(from: string, to: string): string {
   if (!from && !to) return '';
   return `${from}${OPD_SEPARATOR}${to}`;
 }
+
+/** DINFO-BR-021: an OPD runs from 30 minutes to MAX_OPD_HOURS after its From time. */
+export const MAX_OPD_HOURS = 9;
+
+/** The To times allowed after `from`: 30 minutes up to MAX_OPD_HOURS later (past midnight wraps round). */
+export function opdToOptions(from: string): string[] {
+  const index = OPD_TIMES.indexOf(from);
+  if (index < 0) return OPD_TIMES;
+  return [...OPD_TIMES, ...OPD_TIMES].slice(index + 1, index + 1 + MAX_OPD_HOURS * 2);
+}
+
+/** Why an OPD Timing is refused, or null. Old free-text times off the list are left alone. */
+export function opdTimingProblem(value: string): string | null {
+  const { from, to } = splitOpdTiming(value);
+  if (!from || !to) return 'Select both From and To.';
+  if (from === to) return 'To must be later than From.';
+  if (!OPD_TIMES.includes(from) || !OPD_TIMES.includes(to)) return null;
+  const allowed = opdToOptions(from);
+  if (!allowed.includes(to)) {
+    return `An OPD runs at most ${MAX_OPD_HOURS} hours: pick a To time from ${allowed[0]} to ${allowed[allowed.length - 1]}.`;
+  }
+  return null;
+}
 export const APPOINTMENT_SYSTEMS = ['Manual', 'Computerized'];
 
 /** 30-minute visiting windows round the clock, starting at 9:00 AM. */
@@ -570,9 +593,8 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
       errors[siteKey(index, 'hospital')] = "Enter the hospital's name.";
     }
     if (isRequired(site.opdTiming)) {
-      const { from, to } = splitOpdTiming(site.opdTiming);
-      if (!from || !to) errors[siteKey(index, 'opdTiming')] = 'Select both From and To.';
-      else if (from === to) errors[siteKey(index, 'opdTiming')] = 'To must be later than From.';
+      const opdError = opdTimingProblem(site.opdTiming);
+      if (opdError) errors[siteKey(index, 'opdTiming')] = opdError;
     }
     if (!isNonNegativeNumeric(site.fee || '')) {
       errors[siteKey(index, 'fee')] = 'Enter a valid non-negative fee.';

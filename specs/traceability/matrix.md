@@ -16,9 +16,9 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 
 ## Summary
 
-- Requirements: 222
+- Requirements: 223
 - Deprecated: 1
-- Implemented: 200
+- Implemented: 201
 - Unconfirmed: 21
 - With any verification (test or test case): 214
 - With an automated test: 10
@@ -136,6 +136,7 @@ How to read it: [specs/CONVENTIONS.md](../CONVENTIONS.md#traceability).
 | DINFO-BR-018 | Implemented | A doctor can't be at two practice locations at the same time. On each location's OPD Days… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/formParts.tsx`, `views/doctor-profiles/ProfileForm.tsx` | — |
 | DINFO-BR-019 | Implemented | The Speciality picker on every practice location lists the specialities the server sends … | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts`, `views/doctor-profiles/ProfileForm.tsx` | — |
 | DINFO-BR-020 | Implemented | Age must be a whole number from 20 to 95 ("Enter an age from 20 to 95."). Cell No and Wha… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts` | — |
+| DINFO-BR-021 | Implemented | OPD Timing runs from 30 minutes to 9 hours. The To list offers only the half-hour times f… | [doctor-info.md](../domains/doctor-info.md) | `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/formParts.tsx` | — |
 | DINFO-DATA-001 | Implemented | DoctorProfileInput = all profile fields (camelCase strings, plus otherCompanyPrescribers:… | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts`, `lib/offline/doctorProfileOutbox.ts` | DINFO-TC-006 |
 | DINFO-DATA-002 | Implemented | Queue: SQLite table doctor_profile_outbox (native; web: IndexedDB e-detail-doctor-profile… | [doctor-info.md](../domains/doctor-info.md) | `lib/offline/doctorProfileOutboxStore.ts`, `lib/offline/doctorProfileOutboxStore.web.ts`, `lib/offline/doctorProfileDrafts.ts` | DINFO-TC-005 |
 | DINFO-DATA-003 | Implemented | The profile payload adds practiceSites: an ordered array of N objects {speciality, city, … | [doctor-info.md](../domains/doctor-info.md) | `api/doctorProfiles.ts`, `views/doctor-profiles/profileRules.ts`, `views/doctor-profiles/ProfileForm.tsx`, `lib/offline/persister.ts` | DINFO-TC-009 |

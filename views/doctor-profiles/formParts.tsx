@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { AppBottomSheetSelect } from '@/components/ui/AppBottomSheetSelect';
 import { Colors } from '@/constants/theme';
-import { OPD_TIMES, OTHER_HOSPITAL, isOtherHospital, joinOpdTiming, splitOpdTiming } from './profileRules';
+import { OPD_TIMES, OTHER_HOSPITAL, isOtherHospital, joinOpdTiming, opdToOptions, splitOpdTiming } from './profileRules';
 
 /**
  * The doctor-profile form's building blocks — the patient form's look (labels,
@@ -369,8 +369,9 @@ export function HospitalField({
 
 /**
  * OPD Timing: a From and a To time side by side, each picked from 30-minute
- * steps. Saved as one text ("9:00 AM - 12:30 PM"). The To list starts after
- * the From time, so an OPD running past midnight can still be picked.
+ * steps. Saved as one text ("9:00 AM - 12:30 PM"). The To list offers only
+ * 30 minutes to 9 hours after the From time (DINFO-BR-021): from 9:00 AM it
+ * ends at 6:00 PM. Changing From clears a To that no longer fits.
  */
 export function OpdTimingField({
   value,
@@ -384,10 +385,7 @@ export function OpdTimingField({
   invalid?: boolean;
 }) {
   const { from, to } = splitOpdTiming(value);
-  const fromIndex = OPD_TIMES.indexOf(from);
-  // After the From time, wrapping round the clock; the From time itself is left out.
-  const toOptions =
-    fromIndex < 0 ? OPD_TIMES : [...OPD_TIMES.slice(fromIndex + 1), ...OPD_TIMES.slice(0, fromIndex)];
+  const toOptions = opdToOptions(from);
 
   return (
     <View style={styles.hospitalRow}>
@@ -395,7 +393,7 @@ export function OpdTimingField({
         <SelectField
           options={OPD_TIMES}
           value={from}
-          onChange={(picked) => onChange(joinOpdTiming(picked, picked === to ? '' : to))}
+          onChange={(picked) => onChange(joinOpdTiming(picked, opdToOptions(picked).includes(to) ? to : ''))}
           placeholder="From"
           title={`${title ?? 'OPD Timing'} · From`}
           invalid={invalid && !from}
@@ -409,7 +407,7 @@ export function OpdTimingField({
           onChange={(picked) => onChange(joinOpdTiming(from, picked))}
           placeholder="To"
           title={`${title ?? 'OPD Timing'} · To`}
-          invalid={invalid && (!to || to === from)}
+          invalid={invalid && (!to || !toOptions.includes(to))}
           searchable={false}
         />
       </View>
