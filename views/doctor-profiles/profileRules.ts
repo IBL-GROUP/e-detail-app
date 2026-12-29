@@ -578,6 +578,24 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
  * DINFO-BR-013: no speciality twice at one hospital (same city), checked on
  * the later location. Keys are siteKey(index, field).
  */
+/**
+ * DINFO-BR-022: what a location's numbers may be (prod, 2026-12-29: median fee Rs 500,
+ * 99% at or under Rs 4,500; median 10 min and 28 patients a day).
+ */
+export const SITE_NUMBER_LIMITS = {
+  fee: { min: 100, max: 20000, message: 'Rs 100–20,000.' },
+  avgTime: { min: 1, max: 150, message: '1–150 min.' },
+  patientsPerDay: { min: 1, max: 300, message: '1–300.' },
+} as const;
+
+/** "Numbers only." / "Minutes only." for a non-number, the range message when outside it, else null. */
+function siteNumberProblem(field: keyof typeof SITE_NUMBER_LIMITS, value: string): string | null {
+  if (!isNonNegativeNumeric(value)) return field === 'avgTime' ? 'Minutes only.' : 'Numbers only.';
+  const { min, max, message } = SITE_NUMBER_LIMITS[field];
+  const number = Number(value);
+  return number < min || number > max ? message : null;
+}
+
 export function validateSites(sites: PracticeSite[]): Record<string, string> {
   const errors: Record<string, string> = {};
   const required: SiteField[] = [
@@ -596,15 +614,10 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
       const opdError = opdTimingProblem(site.opdTiming);
       if (opdError) errors[siteKey(index, 'opdTiming')] = opdError;
     }
-    // An empty field already says "Required."; the format checks are for typed values.
-    if (isRequired(site.fee) && !isNonNegativeNumeric(site.fee)) {
-      errors[siteKey(index, 'fee')] = 'Numbers only.';
-    }
-    if (isRequired(site.avgTime) && !isNonNegativeNumeric(site.avgTime)) {
-      errors[siteKey(index, 'avgTime')] = 'Minutes only.';
-    }
-    if (isRequired(site.patientsPerDay) && !isNonNegativeNumeric(site.patientsPerDay)) {
-      errors[siteKey(index, 'patientsPerDay')] = 'Numbers only.';
+    // An empty field already says "Required."; the checks are for typed values (DINFO-BR-022).
+    for (const field of ['fee', 'avgTime', 'patientsPerDay'] as const) {
+      const problem = isRequired(site[field]) ? siteNumberProblem(field, site[field]) : null;
+      if (problem) errors[siteKey(index, field)] = problem;
     }
   });
   return { ...opdDayClashes(sites), ...errors, ...siteClashes(sites) };
