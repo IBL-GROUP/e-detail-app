@@ -558,7 +558,8 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
   }
   // DINFO-BR-020
   const ageError = ageProblem(form.age || '');
-  if (ageError) errors.age = ageError;
+  if (!isRequired(form.age)) errors.age = REQUIRED_MSG;
+  else if (ageError) errors.age = ageError;
   const cellError = phoneProblem(form.cellNo || '');
   if (!isRequired(form.cellNo) || digitsOnly(form.cellNo || '') === PK_MOBILE_PREFIX) errors.cellNo = REQUIRED_MSG;
   else if (cellError) errors.cellNo = cellError;
@@ -580,7 +581,7 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
 export function validateSites(sites: PracticeSite[]): Record<string, string> {
   const errors: Record<string, string> = {};
   const required: SiteField[] = [
-    'speciality', 'city', 'hospital', 'session', 'avgTime', 'opdTiming', 'opdDays',
+    'speciality', 'city', 'hospital', 'session', 'fee', 'avgTime', 'patientsPerDay', 'opdTiming', 'opdDays',
     'bestVisitingTime', 'appointmentSystem',
   ];
 
@@ -595,13 +596,14 @@ export function validateSites(sites: PracticeSite[]): Record<string, string> {
       const opdError = opdTimingProblem(site.opdTiming);
       if (opdError) errors[siteKey(index, 'opdTiming')] = opdError;
     }
-    if (!isNonNegativeNumeric(site.fee || '')) {
+    // An empty field already says "Required."; the format checks are for typed values.
+    if (isRequired(site.fee) && !isNonNegativeNumeric(site.fee)) {
       errors[siteKey(index, 'fee')] = 'Numbers only.';
     }
-    if (!isNonNegativeNumeric(site.avgTime || '')) {
+    if (isRequired(site.avgTime) && !isNonNegativeNumeric(site.avgTime)) {
       errors[siteKey(index, 'avgTime')] = 'Minutes only.';
     }
-    if (!isNonNegativeNumeric(site.patientsPerDay || '')) {
+    if (isRequired(site.patientsPerDay) && !isNonNegativeNumeric(site.patientsPerDay)) {
       errors[siteKey(index, 'patientsPerDay')] = 'Numbers only.';
     }
   });
