@@ -455,7 +455,6 @@ export function formatAvgTime(value: string): string {
 const siteKeyPart = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 const isRequired = (value?: string | null) => String(value ?? '').trim().length > 0;
-const isPhoneNumber = (value: string) => /^\d{11}$/.test(digitsOnly(value));
 /** PMDC numbers look like "1478-S": 3-20 letters, digits and dashes. */
 export const isPmdc = (value: string) => /^[A-Za-z0-9-]{3,20}$/.test(value);
 const isNonNegativeNumeric = (value: string) =>
@@ -464,6 +463,38 @@ const isNonNegativeNumeric = (value: string) =>
 const REQUIRED_MSG = 'This field is required';
 
 /** Validate the whole profile against the BRD's field-level rules. */
+/** DINFO-BR-020: a doctor's age is a whole number from 20 to 95. */
+export const MIN_DOCTOR_AGE = 20;
+export const MAX_DOCTOR_AGE = 95;
+export function ageProblem(value: string): string | null {
+  const text = (value ?? '').trim();
+  const age = Number(text);
+  if (!/^\d+$/.test(text) || age < MIN_DOCTOR_AGE || age > MAX_DOCTOR_AGE) {
+    return `Enter an age from ${MIN_DOCTOR_AGE} to ${MAX_DOCTOR_AGE}.`;
+  }
+  return null;
+}
+
+/**
+ * DINFO-BR-020: a Pakistan mobile number — 11 digits, 030–035 — that is not made up.
+ * Made up = the 9 digits after "03" use only one or two different digits
+ * (03333333333, 03232323232), or the last 7 run in order (1234567, 7654321).
+ * `label` starts the message ("Cell number", "WhatsApp number").
+ */
+export function phoneProblem(value: string, label: string): string | null {
+  const digits = (value ?? '').replace(/\D/g, '');
+  if (digits.length !== 11) return `${label} must be exactly 11 digits.`;
+  if (!/^03[0-5]/.test(digits)) return `${label} must start with 030 to 035.`;
+  const rest = digits.slice(2);
+  const last7 = digits.slice(4);
+  const steps = [...last7].slice(1).map((d, i) => Number(d) - Number(last7[i]));
+  const inOrder = steps.every((s) => s === 1) || steps.every((s) => s === -1);
+  if (new Set(rest).size <= 2 || inOrder) {
+    return `${label} looks made up. Enter the doctor's real number.`;
+  }
+  return null;
+}
+
 export function validateProfile(form: DoctorProfileFields): Record<string, string> {
   const errors: Record<string, string> = {};
   const req = (key: keyof DoctorProfileFields) => {
@@ -496,13 +527,15 @@ export function validateProfile(form: DoctorProfileFields): Record<string, strin
   if (form.practiceType === PRACTICE_TYPE_BOTH && !canChooseBoth(form.practiceLocations)) {
     errors.practiceType = BOTH_NEEDS_LOCATIONS_MSG;
   }
-  if (!isNonNegativeNumeric(form.age || '')) errors.age = 'Enter a valid non-negative age.';
-  if (!isRequired(form.cellNo)) errors.cellNo = REQUIRED_MSG;
-  else if (!isPhoneNumber(form.cellNo)) errors.cellNo = 'Cell number must be exactly 11 digits.';
-  if (!isRequired(form.whatsappNo)) errors.whatsappNo = REQUIRED_MSG;
-  else if (!isPhoneNumber(form.whatsappNo)) {
-    errors.whatsappNo = 'WhatsApp number must be exactly 11 digits.';
-  }
+  // DINFO-BR-020
+  const ageError = ageProblem(form.age || '');
+  if (ageError) errors.age = ageError;
+  const cellError = phoneProblem(form.cellNo || '', 'Cell number');
+  if (!isRequired(form.cellNo) || digitsOnly(form.cellNo || '') === PK_MOBILE_PREFIX) errors.cellNo = REQUIRED_MSG;
+  else if (cellError) errors.cellNo = cellError;
+  const whatsappError = phoneProblem(form.whatsappNo || '', 'WhatsApp number');
+  if (!isRequired(form.whatsappNo) || digitsOnly(form.whatsappNo || '') === PK_MOBILE_PREFIX) errors.whatsappNo = REQUIRED_MSG;
+  else if (whatsappError) errors.whatsappNo = whatsappError;
   const shareError = validateShares(form.otherCompanyPrescribers);
   if (shareError) errors.otherCompanyPrescribers = shareError;
 
