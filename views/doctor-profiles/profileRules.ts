@@ -478,7 +478,9 @@ export function ageProblem(value: string): string | null {
 /**
  * DINFO-BR-020: a Pakistan mobile number — 11 digits, 030–035 — that is not made up.
  * Made up = the 9 digits after "03" use only one or two different digits
- * (03333333333, 03232323232), or the last 7 run in order (1234567, 7654321).
+ * (03333333333, 03232323232), repeat a block of up to 4 digits (03432432432,
+ * 03123412341), or the last 7 repeat a block of up to 3 digits (03451231231)
+ * or run in order (1234567, 7654321).
  * `label` starts the message ("Cell number", "WhatsApp number").
  */
 export function phoneProblem(value: string, label: string): string | null {
@@ -489,7 +491,12 @@ export function phoneProblem(value: string, label: string): string | null {
   const last7 = digits.slice(4);
   const steps = [...last7].slice(1).map((d, i) => Number(d) - Number(last7[i]));
   const inOrder = steps.every((s) => s === 1) || steps.every((s) => s === -1);
-  if (new Set(rest).size <= 2 || inOrder) {
+  // True when every digit equals the one `period` places before it.
+  const repeats = (text: string, period: number) =>
+    [...text].every((digit, i) => i < period || digit === text[i - period]);
+  const blockRepeat =
+    [1, 2, 3, 4].some((p) => repeats(rest, p)) || [1, 2, 3].some((p) => repeats(last7, p));
+  if (new Set(rest).size <= 2 || blockRepeat || inOrder) {
     return `${label} looks made up. Enter the doctor's real number.`;
   }
   return null;
