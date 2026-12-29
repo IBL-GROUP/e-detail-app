@@ -43,6 +43,7 @@ import {
 } from './formParts';
 import { VisitingCardPicker } from './VisitingCardPicker';
 import {
+  MAX_PRACTICE_LOCATIONS,
   ACCESS_TYPES,
   ADOPTION_LEVELS,
   APPOINTMENT_SYSTEMS,
@@ -153,8 +154,10 @@ export function ProfileForm({ doctor, userId, mieId, onExit, onSaved }: ProfileF
   /** Set when Save stored the profile on the device but the server refused it. */
   const [queuedError, setQueuedError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
-  /** The Step 4 location cards that are expanded (DINFO-FR-011): Location 1 to start. */
-  const [openSites, setOpenSites] = useState<Set<number>>(() => new Set([0]));
+  /** The Step 4 location cards that are expanded (DINFO-FR-011): every card to start. */
+  const [openSites, setOpenSites] = useState<Set<number>>(
+    () => new Set(Array.from({ length: MAX_PRACTICE_LOCATIONS }, (_, index) => index)),
+  );
   // Until the rep changes WhatsApp by hand, it follows the cell number.
   const whatsappManual = useRef(false);
   const scrollRef = useRef<any>(null);
