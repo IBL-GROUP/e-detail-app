@@ -99,7 +99,7 @@ const numeric = (value: string, max: number) => value.replace(/[^0-9]/g, '').sli
  * A DINFO-BR-013 speciality-clash message (see siteClashes), ending with the
  * earlier location's name (DINFO-BR-014).
  */
-const CLASH_MESSAGE = / \((Primary|Secondary|Location \d+)\)\.$/;
+const CLASH_MESSAGE = /( \((Primary|Secondary|Location \d+)\)| isn't related to [^.]+)\.$/;
 
 /** The PMDC register's half of the profile. */
 type Identity = Pick<
